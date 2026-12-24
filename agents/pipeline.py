@@ -4,7 +4,7 @@ Runs on GitHub Actions. Stops at a finished mp4 for human approval (no auto-uplo
 Every agent step is logged to out/events.jsonl (and POSTed to DASHBOARD_URL if set),
 so the live dashboard can plug in later.
 """
-import asyncio, base64, io, json, os, pathlib, random, re, subprocess, time
+import asyncio, base64, io, json, math, os, pathlib, random, re, subprocess, time
 
 import edge_tts
 import requests
@@ -124,7 +124,7 @@ def voice(script):
         p = OUT / f"line{i}.mp3"
         words = asyncio.run(_tts_line(line["text"], p))
         d = duration(p)
-        line["dur"] = d + 0.15
+        line["dur"] = math.ceil((d + 0.15) * FPS) / FPS  # short pause, then rounded up to a whole frame
         line["audio"] = str(p)
         for w in words:
             timings.append({"w": w["w"], "start": t0 + w["start"], "end": t0 + w["end"]})
@@ -454,19 +454,21 @@ def editor(script, timings):
     emit("Editor", "Animating scenes and burning captions")
     clips = []
     for i, line in enumerate(script["lines"]):
-        frames = int(line["dur"] * FPS)
+        frames = round(line["dur"] * FPS)
         clip = OUT / f"clip{i}.mp4"
         run(["ffmpeg", "-y", "-i", line["image"], "-vf",
              f"zoompan=z='min(zoom+0.0008,1.2)':d={frames}:s={W}x{H}:fps={FPS},format=yuv420p",
              "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", str(clip)])
         clips.append(clip)
     (OUT / "videos.txt").write_text("".join(f"file '{c.name}'\n" for c in clips))
-    (OUT / "audios.txt").write_text("".join(f"file '{pathlib.Path(l['audio']).name}'\n" for l in script["lines"]))
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(OUT / "videos.txt"), "-c", "copy", str(OUT / "video.mp4")])
-    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(OUT / "audios.txt"),
-         "-c:a", "libmp3lame", str(OUT / "audio.mp3")])
+    # Pad every line with silence to its scene length, so voice, captions and pictures stay in step
+    n = len(script["lines"])
+    pads = "".join(f"[{i}:a]apad,atrim=end={l['dur']:.6f}[a{i}];" for i, l in enumerate(script["lines"]))
+    run(["ffmpeg", "-y", *[x for l in script["lines"] for x in ("-i", l["audio"])], "-filter_complex",
+         pads + "".join(f"[a{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1[a]", "-map", "[a]", str(OUT / "audio.wav")])
     make_captions(timings, OUT / "captions.ass")
-    run(["ffmpeg", "-y", "-i", str(OUT / "video.mp4"), "-i", str(OUT / "audio.mp3"),
+    run(["ffmpeg", "-y", "-i", str(OUT / "video.mp4"), "-i", str(OUT / "audio.wav"),
          "-vf", f"ass={OUT / 'captions.ass'}", "-c:v", "libx264", "-preset", "veryfast",
          "-c:a", "aac", "-shortest", str(OUT / "short.mp4")])
     total = duration(OUT / "short.mp4")
