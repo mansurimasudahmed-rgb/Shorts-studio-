@@ -212,7 +212,9 @@ body.neon .abtn{background:rgba(8,8,22,.55);border:2px solid var(--n);box-shadow
 body.neon .abtn .ic,body.neon .abtn .cap{display:none}
 body.neon .abtn::after{content:attr(data-label);font:400 12px/1.1 var(--f);text-align:center;white-space:pre-line;text-shadow:0 0 5px var(--n)}
 body.neon .abtn.on{background:rgba(70,50,0,.7)}
-@media (max-height:360px){#btnLeanL,#btnLeanR{top:52px}#btnFireL{top:112px}}
+@media (orientation:landscape) and (max-height:384px){#btnLeanL,#btnLeanR{top:52px}#btnFireL{top:112px}}
+@media (orientation:landscape) and (max-height:344px){#btnLeanL,#btnLeanR{top:30px}#btnFireL{top:90px}}
+@media (orientation:landscape) and (max-height:319px){#btnLeanL,#btnLeanR{top:14px}#btnFireL{top:70px}}
 /* ================= settings ================= */
 #gear{position:fixed;top:calc(var(--st) + 8px);right:calc(var(--sr) + 10px);width:48px;height:48px;border-radius:14px;z-index:15;display:flex;align-items:center;justify-content:center;background:var(--panel)}
 #gear svg{width:30px;height:30px}
@@ -261,6 +263,12 @@ body.badge .pbody{padding-bottom:84px}body.badge #settings .card{padding-bottom:
  body.badge #btnFire{bottom:84px}body.badge #btnCrouch{right:130px;bottom:68px}body.badge #btnDash{right:206px;bottom:30px}body.badge #btnAim{right:132px;bottom:142px}
  body.badge #btnSwap{bottom:206px}body.badge #btnUtil{bottom:196px}body.badge #btnReload{right:214px;bottom:104px}
 }
+/* upright phones: keep RELOAD off the joystick */
+@media (orientation:portrait){#btnReload{right:206px;bottom:176px}}
+@media (orientation:portrait) and (max-width:380px){#btnLeanL{left:14px}#btnLeanR{left:74px}#btnFireL{left:14px}}
+@media (orientation:portrait) and (max-width:345px){#btnLeanR{left:14px;top:136px}#btnFireL{top:196px}#stickBase{left:4px}#btnDash{right:122px}#btnAim{right:132px}}
+@media (orientation:landscape) and (max-height:330px){#btnFire{bottom:90px}#btnUtil{bottom:186px}}
+@media (orientation:landscape) and (max-height:319px){body.badge #btnUtil{bottom:180px}body.badge #mapBtn{display:none}}
 </style>
 </head>
 <body>
@@ -1424,7 +1432,7 @@ canvas.addEventListener('wheel',e=>{if(gameState==='playing')cycleSlot(entities[
 const pointers=new Map(),touchEl=$('touch'),stickBase=$('stickBase'),knob=$('knob');
 const STICK_R=46;
 let stickCx=0,stickCy=0;
-function stickHome(){stickBase.style.left='36px';stickBase.style.top='';stickBase.style.bottom='36px';knob.style.transform='';stickBase.classList.remove('sprint')}
+function stickHome(){stickBase.style.left=stickBase.style.top=stickBase.style.bottom='';knob.style.transform='';stickBase.classList.remove('sprint')}
 function setStick(x,y){
  const dx=x-stickCx,dy=y-stickCy,d=Math.hypot(dx,dy),cd=Math.min(d,STICK_R),nx=d>0?dx/d:0,ny=d>0?dy/d:0;
  knob.style.transform='translate('+(nx*cd).toFixed(1)+'px,'+(ny*cd).toFixed(1)+'px)';
