@@ -241,10 +241,10 @@ body.neon .abtn.on{background:rgba(70,50,0,.7)}
  .panel{left:0;width:auto;top:44vh;border-left:0;border-top:4px solid var(--ink);padding-top:12px;padding-left:14px}
  @keyframes slidein{from{transform:translateY(40px);opacity:0}}
  #home::before{background:linear-gradient(0deg,rgba(58,18,8,.85),rgba(58,18,8,0) 55%,rgba(58,18,8,0) 80%,rgba(58,18,8,.5))}
- #play{left:18px;right:18px;width:auto}
- #nav{left:18px;right:18px;width:auto;bottom:calc(var(--sb) + 282px);flex-direction:row;gap:8px}
+ #play{left:18px;right:18px;width:auto}#mapBtn{display:none}
+ #nav{left:18px;right:18px;width:auto;bottom:calc(var(--sb) + 197px);flex-direction:row;gap:8px}
  #nav button{flex:1;flex-direction:column;justify-content:center;gap:3px;height:66px;font-size:14px;padding:0 4px}
- #who{bottom:calc(var(--sb) + 364px)}
+ #who{bottom:calc(var(--sb) + 279px)}
  .logo{font-size:min(15vw,13vh)}
 }
 @media (orientation:landscape) and (max-height:430px){
@@ -253,6 +253,14 @@ body.neon .abtn.on{background:rgba(70,50,0,.7)}
  .phead{margin-bottom:8px}.tabs,.slotsel{margin-bottom:8px}.slotsel button{height:50px}
 }
 @media (prefers-reduced-motion:reduce){#startBtn{animation:none}#rotate svg{animation:none}}
+/* ================= the host shows a small badge in the bottom right corner: keep every button clear of it ================= */
+body.badge #play{margin-bottom:60px}
+body.badge .pbody{padding-bottom:84px}body.badge #settings .card{padding-bottom:70px}
+@media (orientation:portrait){body.badge #nav,body.badge #who,body.badge .abtn{margin-bottom:60px}}
+@media (orientation:landscape){
+ body.badge #btnFire{bottom:84px}body.badge #btnCrouch{right:130px;bottom:68px}body.badge #btnDash{right:206px;bottom:30px}body.badge #btnAim{right:132px;bottom:142px}
+ body.badge #btnSwap{bottom:206px}body.badge #btnUtil{bottom:196px}body.badge #btnReload{right:214px;bottom:104px}
+}
 </style>
 </head>
 <body>
@@ -1861,7 +1869,7 @@ function rebuildHero(){
 function updateHome(dt){
  if(!heroDrag){heroRot+=heroVel*dt;heroVel*=Math.pow(0.03,dt);if(Math.abs(heroVel)<0.05)heroRot-=wrap(heroRot)*Math.min(1,1.2*dt)}
  hero.aimYaw=Math.PI/4+heroRot;poseRig(hero,dt);
- const W=innerWidth,H=innerHeight,port=H>W;let tx=0,ty=port?H*0.13:0;
+ const W=innerWidth,H=innerHeight,port=H>W;let tx=0,ty=port?H*0.11:0;
  if(panel){if(port)ty=H*0.27;else tx=Math.min(W*0.58,660)/2}else if(!port)tx=W/2-homeMid;
  const k=Math.min(1,9*dt);viewX+=(tx-viewX)*k;viewY+=(ty-viewY)*k;
  const sway=Math.sin(performance.now()/2600)*0.05,dist=port?(panel?7.4:8.4):5.1,a=Math.PI/4+sway;
@@ -1873,6 +1881,12 @@ $('homeDrag').addEventListener('pointerdown',e=>{heroDrag={id:e.pointerId,x:e.cl
 $('homeDrag').addEventListener('pointermove',e=>{if(!heroDrag||heroDrag.id!==e.pointerId)return;const d=(e.clientX-heroDrag.x)*0.011,t=Math.max(8,e.timeStamp-heroDrag.t)/1000;heroRot+=d;heroVel=clamp(d/t,-9,9);heroDrag.x=e.clientX;heroDrag.t=e.timeStamp});
 ['pointerup','pointercancel'].forEach(n=>$('homeDrag').addEventListener(n,()=>{heroDrag=null}));
 
+// free hosting adds a small badge in the bottom right corner; if it is there, the buttons move out of its way
+function checkBadge(){
+ const f=document.getElementById('nl-badge-frame'),r=f&&f.getBoundingClientRect(),on=!!r&&r.width>20&&r.height>8&&getComputedStyle(f).visibility!=='hidden';
+ if(document.body.classList.contains('badge')!==on){document.body.classList.toggle('badge',on);if(gameState==='home')layoutHome()}
+}
+setInterval(()=>{if(gameState!=='playing')checkBadge()},700);
 let homeMid=innerWidth/2;
 function layoutHome(){ // keep the fighter and the name centred in the free space between the buttons
  const W=innerWidth,land=W>=innerHeight;homeMid=W/2;
@@ -1968,7 +1982,7 @@ function beginMatch(){ // built behind the VS card, so the fight itself starts s
  hero.rig.root.visible=homeStage.visible=false;camera.clearViewOffset();camera.fov=70;camera.updateProjectionMatrix();viewX=viewY=0;
  entities.forEach(dropEntity);entities=[mkEntity(mySpec(),false,0),mkEntity(bot,true,1)];
  matchTime=MATCH_TIME;feed=[];hitT=hurtT=0;shake.mag=0;clearFx();pads.forEach(p=>{p.t=0;p.mesh.visible=true});clearInputs();faceCenter(entities[0]);setupMap(PROFILE.map);
- setState('intro');introT=1.7;resetHud();
+ checkBadge();setState('intro');introT=1.7;resetHud();
  entities.forEach(e=>poseRig(e,0.016));updateCamera(0.016);computeAimPoint(entities[0]);updateHUD();
 }
 let msgT=0;
