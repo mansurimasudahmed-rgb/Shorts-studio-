@@ -1,0 +1,19 @@
+{
+  "name": "Six-Shot Showdown",
+  "short_name": "Six-Shot",
+  "description": "A cartoon western duel. Pick a fighter, an outfit and two guns, then take on the bot.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#e8502c",
+  "theme_color": "#2a100a",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
