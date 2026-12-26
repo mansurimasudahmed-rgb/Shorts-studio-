@@ -1,0 +1,9 @@
+{
+  "name": "six-shot-showdown-online",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@netlify/blobs": "11.1.15",
+    "@netlify/functions": "7.1.1"
+  }
+}
