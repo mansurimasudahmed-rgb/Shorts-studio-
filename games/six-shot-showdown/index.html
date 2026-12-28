@@ -944,13 +944,7 @@ function playStep(){
  g.gain.setValueAtTime(0.05,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.05);
  o.connect(g);g.connect(master);o.start(t);o.stop(t+0.05);
 }
-function playHit(){
- if(!audioCtx||SETTINGS.sound==='off')return;const t=audioCtx.currentTime;
- const o=audioCtx.createOscillator(),g=audioCtx.createGain();
- o.type='square';o.frequency.setValueAtTime(1500,t);
- g.gain.setValueAtTime(0.08,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.06);
- o.connect(g);g.connect(master);o.start(t);o.stop(t+0.06);
-}
+function playHit(){if(!audioCtx||!tickBuf||SETTINGS.sound==='off')return;playBuf(tickBuf,1)}
 function playSlide(){
  if(!audioCtx||SETTINGS.sound==='off')return;const t=audioCtx.currentTime;
  const n=audioCtx.createBufferSource();n.buffer=noiseBuf;
@@ -959,12 +953,15 @@ function playSlide(){
  n.connect(f);f.connect(g);g.connect(master);n.start(t);n.stop(t+0.5);
 }
 // ---- extra sounds
-function playPop(size){ // soft cartoon pop: a tiny upward blip
- if(!audioCtx||SETTINGS.sound==='off')return;const t=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain();
- const f=clamp(620-size*420,260,620)*rnd(0.88,1.15);
- o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*2.7,t+0.055);
- g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.2,t+0.006);g.gain.exponentialRampToValueAtTime(0.001,t+0.075);
- o.connect(g);g.connect(master);o.start(t);o.stop(t+0.08);
+let popBufs=null,tickBuf=null;
+function makeHitSounds(){ // made once when sound starts: a hit then only plays a ready recording
+ const sr=audioCtx.sampleRate,make=(len,f)=>{const b=audioCtx.createBuffer(1,Math.ceil(sr*len),sr),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=f(i/sr);return b};
+ const pop=f=>{let ph=0;return make(0.08,t=>{ph+=2*Math.PI*f*Math.pow(2.7,Math.min(1,t/0.055))/sr;const v=t<0.006?0.0001*Math.pow(2000,t/0.006):0.2*Math.pow(0.005,Math.min(1,(t-0.006)/0.069));return Math.sin(ph)*v+(t<0.007?(Math.random()*2-1)*0.10*(1-t/0.007):0)})};
+ popBufs=[300,420,560].map(pop);tickBuf=make(0.06,t=>(t*1500%1<0.5?1:-1)*0.08*Math.pow(0.0125,t/0.06));
+}
+function playBuf(b,rate){const n=audioCtx.createBufferSource();n.buffer=b;n.playbackRate.value=rate;n.connect(master);n.start()}
+function playPop(size){ // soft cartoon pop: a tiny upward blip with a click at the front. Big bubbles sound lower
+ if(!audioCtx||!popBufs||SETTINGS.sound==='off')return;playBuf(popBufs[size>0.6?0:size>0.42?1:2],rnd(0.88,1.18));
 }
 function noise(t,dur,vol,freq,type){
  const n=audioCtx.createBufferSource();n.buffer=noiseBuf;const f=audioCtx.createBiquadFilter();f.type=type||'lowpass';f.frequency.value=freq;
@@ -1320,100 +1317,111 @@ function updateTrail(en,dt){
 }
 // ================================================================ effects: everything is pooled and instanced.
 // Nothing is created, compiled or thrown away while you are fighting, which is what used to cause the stutter on every hit.
-const BUB_MAX=120,POP_MAX=48,TRC_MAX=48;
-const BUB_COLS=[0xff5fa8,0xff3b5c,0x5dff7a,0xff8ad1,0x3dffb0,0xff2d55,0xa6ff4d].map(c=>new THREE.Color(c));
-function instanced(geo,mat,n,extra){
- const m=new THREE.InstancedMesh(geo,mat,n);m.frustumCulled=false;m.count=0;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
- geo.setAttribute('aCol',new THREE.InstancedBufferAttribute(new Float32Array(n*3),3).setUsage(THREE.DynamicDrawUsage));
- if(extra)geo.setAttribute('aP',new THREE.InstancedBufferAttribute(new Float32Array(n*2),2).setUsage(THREE.DynamicDrawUsage));
- scene.add(m);return m;
-}
-// glossy candy bubble: body, dark rim and highlights in one shader = one draw call for all of them
-const bubMesh=instanced(new THREE.SphereGeometry(1,16,12),new THREE.ShaderMaterial({
- vertexShader:'attribute vec3 aCol;varying vec3 vN;varying vec3 vV;varying vec3 vC;void main(){vec4 mv=modelViewMatrix*instanceMatrix*vec4(position,1.0);vN=normalize(mat3(modelViewMatrix)*mat3(instanceMatrix)*normal);vV=normalize(-mv.xyz);vC=aCol;gl_Position=projectionMatrix*mv;}',
- fragmentShader:'varying vec3 vN;varying vec3 vV;varying vec3 vC;void main(){vec3 N=normalize(vN);float f=max(dot(N,normalize(vV)),0.0);vec3 c=vC*(0.62+0.5*f);c+=vec3(0.35)*smoothstep(0.55,0.95,dot(N,normalize(vec3(0.45,-0.55,0.6))));c=mix(c,vec3(1.0),smoothstep(0.90,0.94,dot(N,normalize(vec3(-0.45,0.6,0.7)))));c=mix(vec3(0.09,0.02,0.06),c,smoothstep(0.24,0.34,f));gl_FragColor=vec4(c,1.0);}'}),BUB_MAX);
-// the pop: a burst ring with flying flecks, always facing the camera
-const popMesh=instanced(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({transparent:true,depthWrite:false,
- vertexShader:'attribute vec3 aCol;attribute vec2 aP;varying vec2 vU;varying vec3 vC;varying vec2 vP;void main(){vU=position.xy;vC=aCol;vP=aP;vec4 mv=modelViewMatrix*vec4(instanceMatrix[3].xyz,1.0);mv.xy+=position.xy*instanceMatrix[0][0];mv.z+=0.25;gl_Position=projectionMatrix*mv;}',
- fragmentShader:'varying vec2 vU;varying vec3 vC;varying vec2 vP;void main(){float r=length(vU),p=vP.x,a=atan(vU.y,vU.x)+vP.y;float R=mix(0.30,0.78,1.0-(1.0-p)*(1.0-p)),w=mix(0.17,0.02,p);float seg=cos(a*8.0);float ring=(1.0-smoothstep(w*0.7,w,abs(r-R)))*smoothstep(-0.55+p*1.3,-0.35+p*1.3,seg);float fl=(1.0-smoothstep(0.05,0.075,length(vec2((r-mix(0.35,0.94,p)),(fract(a*8.0/6.2831853)-0.5)*0.55*r))))*step(p,0.92);float core=(1.0-smoothstep(0.0,0.42,r))*(1.0-smoothstep(0.0,0.35,p));float al=max(max(ring,fl),core)*(1.0-p*p);if(al<0.02)discard;gl_FragColor=vec4(mix(vC,vec3(1.0),0.35+0.65*core),al);}'}),POP_MAX,true);
-popMesh.renderOrder=7;
-const bubs=[],bubFree=[],pops=[],popFree=[];
-for(let i=0;i<BUB_MAX;i++)bubFree.push({p:new V3(),v:new V3(),c:null,t:0,life:1,size:0.1,drop:false});
-for(let i=0;i<POP_MAX;i++)popFree.push({p:new V3(),c:null,t:0,life:0.2,size:0.5,r:0});
-let popSnd=0;
-function pop(p,c,size,snd){
- if(popFree.length){const o=popFree.pop();o.p.copy(p);o.c=c;o.t=0;o.life=0.2+size*0.12;o.size=size;o.r=Math.random()*6;pops.push(o)}
- if(snd&&popSnd<=0){playPop(size);popSnd=0.035}
-}
-function addBub(p,c,v,size,life,drop){if(!bubFree.length)return;const b=bubFree.pop();b.p.copy(p);b.v.copy(v);b.c=c;b.t=0;b.life=life;b.size=size;b.drop=drop;bubs.push(b)}
-const _bv2=new V3(),_bp=new V3();
-// a hit: one big pop on impact, then a cluster of bubbles that swell up and pop one after another
-function spawnBubbles(pt,n){
- const g=SETTINGS.gfx;n=g==='low'?Math.min(n,5):g==='medium'?Math.min(n,9):n;
- pop(pt,BUB_COLS[(Math.random()*BUB_COLS.length)|0],n>5?0.75:0.45,true);
- for(let i=0;i<n;i++){
-  const a=Math.random()*Math.PI*2,y=rnd(-0.35,1),q=Math.sqrt(1-Math.min(1,y*y)),sp=rnd(1.6,3.8);
-  _bv2.set(Math.cos(a)*q*sp,y*sp*0.8+1.3,Math.sin(a)*q*sp);
-  addBub(pt,BUB_COLS[(Math.random()*BUB_COLS.length)|0],_bv2,rnd(0.09,0.2),0.16+0.5*(i/n)+rnd(0,0.12),false);
- }
-}
-const _im=new THREE.Matrix4();
-function updateFx(dt){
- popSnd-=dt;
- for(let i=bubs.length-1;i>=0;i--){
-  const b=bubs[i];b.t+=dt;
-  if(b.t>=b.life){
-   bubs[i]=bubs[bubs.length-1];bubs.pop();bubFree.push(b);
-   if(!b.drop){ // POP: ring, sound and little droplets
-    pop(b.p,b.c,b.size*3.1,true);const n=SETTINGS.gfx==='low'?1:SETTINGS.gfx==='medium'?2:4;
-    for(let k=0;k<n;k++){const a=Math.random()*6.283;_bv2.set(Math.cos(a)*2.2,rnd(0.3,2.6),Math.sin(a)*2.2);addBub(b.p,b.c,_bv2,b.size*0.24,rnd(0.18,0.34),true)}
-   }
-   continue;
+const BUB_COLS=[0xff4fa3,0x43f56a,0xff2f55,0x22f7a6,0xff7ccd,0x9dff33,0xff1f4b].map(c=>new THREE.Color(c));
+// ---- shots and hit bubbles, all in one mesh. The game writes a few numbers once when something happens (where, which colour, when);
+// the graphics chip works out the whole animation from the clock. Nothing is sent again while it plays, so a hit costs the same as a miss.
+const FX_N=192,FX_S=14,POP_T=0.3,FX_DEAD=-1e4; // each slot: place 3, speed 3, colour 3, start, life, size, turn, kind
+const FX_BUBBLE=0,FX_POP=1,FX_BALL=2,FX_TRACER=3;
+const fxBuf=new THREE.InstancedInterleavedBuffer(new Float32Array(FX_N*FX_S),FX_S,1).setUsage(THREE.DynamicDrawUsage),fxU={uT:{value:0},uPx:{value:0.004}};
+const fxMesh=(()=>{
+ const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,1,-1,0,-1,1,0,1,1,0]),3));g.setIndex([0,1,2,2,1,3]);g.instanceCount=FX_N;
+ [['iP',3,0],['iV',3,3],['iC',3,6],['iA',4,9],['iK',1,13]].forEach(([n,s,o])=>g.setAttribute(n,new THREE.InterleavedBufferAttribute(fxBuf,s,o)));
+ const m=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:fxU,
+ vertexShader:`attribute vec3 iP,iV,iC;attribute vec4 iA;attribute float iK;uniform float uT,uPx;varying vec2 vU;varying vec3 vC;varying vec4 vQ;
+ void main(){
+  float t=uT-iA.x,life=iA.y,kind=iK;vC=iC;vU=position.xy*1.08;vQ=vec4(0.0);gl_Position=vec4(2.0,2.0,2.0,1.0);
+  float whole=kind<0.5?life+${POP_T}:life;
+  if(t<0.0||t>=whole)return;
+  if(kind>2.5){ // bullet trail: a ribbon from the gun to where the shot landed
+   vec4 a=modelViewMatrix*vec4(iP,1.0),b=modelViewMatrix*vec4(iP+iV,1.0);vec4 q=position.x<0.0?a:b;
+   vec3 s=normalize(cross(normalize(b.xyz-a.xyz),normalize(q.xyz)));q.xyz+=s*position.y*(0.012+0.0011*length(q.xyz));
+   vQ=vec4(3.0,(1.0-t/life)*(position.x<0.0?0.25:1.0),position.y,0.0);gl_Position=projectionMatrix*q;return;
   }
-  if(b.drop)b.v.y-=12*dt;else{b.v.multiplyScalar(Math.pow(0.035,dt));b.v.y+=0.9*dt}
-  b.p.addScaledVector(b.v,dt);if(b.p.y<0.05)b.p.y=0.05;
- }
- const C=bubMesh.geometry.attributes.aCol;let n=0;
- for(let i=0;i<bubs.length;i++){
-  const b=bubs[i],k=b.t/b.life;let s=b.size,sx,sy;
-  if(b.drop){s*=1-k;sx=sy=s}
-  else{ // swell with a wobble, then stretch tight just before it bursts
-   const grow=1-Math.pow(1-Math.min(1,b.t/0.13),3),tight=smooth(0.72,1,k);s*=grow*(1+0.42*tight);const w=Math.sin(b.t*32+b.size*90)*0.11*(1-tight);sx=s*(1+w);sy=s*(1-w)}
-  _im.makeScale(sx,sy,sx).setPosition(b.p);bubMesh.setMatrixAt(n,_im);C.setXYZ(n,b.c.r,b.c.g,b.c.b);n++;
- }
- for(const q of shots){if(!q.on)continue;const w=Math.sin(q.t*24)*0.08;_im.makeScale(0.2*(1+w),0.2*(1-w),0.2*(1+w)).setPosition(q.p);if(n<BUB_MAX){bubMesh.setMatrixAt(n,_im);C.setXYZ(n,0.37,0.88,1);n++}}
- bubMesh.count=n;bubMesh.visible=n>0;if(n){bubMesh.instanceMatrix.needsUpdate=true;C.needsUpdate=true}
- const PC=popMesh.geometry.attributes.aCol,PP=popMesh.geometry.attributes.aP;n=0;
- for(let i=pops.length-1;i>=0;i--){
-  const o=pops[i];o.t+=dt;if(o.t>=o.life){pops[i]=pops[pops.length-1];pops.pop();popFree.push(o);continue}
- }
- for(const o of pops){_im.makeScale(o.size,o.size,o.size).setPosition(o.p);popMesh.setMatrixAt(n,_im);PC.setXYZ(n,o.c.r,o.c.g,o.c.b);PP.setXY(n,o.t/o.life,o.r);n++}
- popMesh.count=n;popMesh.visible=n>0;if(n){popMesh.instanceMatrix.needsUpdate=true;PC.needsUpdate=PP.needsUpdate=true}
- updateTracers(dt);updateSmoke(dt);
+  vec3 p=iP;float size=iA.z,turn=iA.w,sx=1.0,sy=1.0,k=0.0,phase=0.0;
+  if(kind>1.5){p+=iV*t;float w=sin(t*24.0)*0.08;sx=1.0+w;sy=1.0-w;} // bubble blaster shot
+  else{
+   float ft=min(t,life);if(kind<0.5)p+=iV*(1.0-exp(-3.35*ft))/3.35+vec3(0.0,0.45*ft*ft,0.0);
+   if(p.y<0.08)p.y=0.08;
+   if(kind<0.5&&t<life){ // swell up with a wobble, then stretch tight just before it bursts
+    k=t/life;float g=1.0-pow(1.0-min(1.0,t/0.13),3.0),tight=smoothstep(0.72,1.0,k),w=sin(t*32.0+turn*9.0)*0.13*(1.0-tight);
+    size*=g*(1.0+0.42*tight);sx=1.0+w;sy=1.0-w;
+   }else{phase=1.0;k=kind<0.5?(t-life)/${POP_T}:t/life;size*=kind<0.5?3.2:1.0;}
+  }
+  vec4 mv=modelViewMatrix*vec4(p,1.0);size*=kind>1.5?1.0:clamp(-mv.z/6.0,0.5,2.4); // easy to see from across the map, out of the way right in front of the camera
+  vec2 c=position.xy*1.08*size*vec2(sx,sy);if(phase>0.5){float cs=cos(turn),sn=sin(turn);c=vec2(c.x*cs-c.y*sn,c.x*sn+c.y*cs);}
+  mv.xy+=c;mv.z+=min(0.3,-mv.z*0.2);
+  vQ=vec4(phase,k,uPx*max(0.1,-mv.z)/max(size,0.001),turn);gl_Position=projectionMatrix*mv;
+ }`,
+ fragmentShader:`varying vec2 vU;varying vec3 vC;varying vec4 vQ;
+ const vec3 INK=vec3(0.03,0.01,0.03);
+ float oval(vec2 p,vec2 r){float a=length(p/r),b=length(p/(r*r));return a*(a-1.0)/max(b,1e-4);} // distance to an oval's edge, so the ink line has the same width all round
+ void main(){
+  if(vQ.x>2.5){gl_FragColor=vec4(mix(vec3(1.0,0.72,0.2),vec3(1.0,0.98,0.8),1.0-abs(vQ.z)),vQ.y*(1.0-abs(vQ.z)*0.5));return;}
+  float px=vQ.z,k=vQ.y;vec3 rich=clamp(mix(vec3(dot(vC,vec3(0.3,0.59,0.11))),vC,1.18),0.0,1.0);
+  if(vQ.x<0.5){ // glossy bubble with an ink outline
+   float r=length(vU),d=r-1.0,ink=max(0.13,px*1.6);if(d>px)discard;
+   vec3 c=mix(rich,rich*0.72,smoothstep(0.15,0.95,length(vU-vec2(-0.18,0.24))));
+   c=mix(c,mix(rich,vec3(1.0),0.55),(1.0-smoothstep(0.10,0.16,abs(length(vU-vec2(-0.05,0.05))-0.66)))*smoothstep(0.35,0.6,dot(normalize(vU+1e-4),vec2(0.64,-0.77))));
+   c=mix(c,vec3(1.0),1.0-smoothstep(-px,px,oval(vU-vec2(-0.34,0.40),vec2(0.24,0.16))));
+   c=mix(c,INK,smoothstep(-ink-px,-ink+px,d));gl_FragColor=vec4(c,1.0-smoothstep(-px,px,d));return;
+  }
+  // POP: an oval of the bubble's colour inside a black line. It jumps open, tears from the middle, and the skin flies off as small ovals
+  vec2 E=vec2(1.0,0.68);float e=1.0-pow(1.0-min(1.0,k*2.6),3.0);
+  float R=mix(0.45,0.76,e)+0.10*k,H=smoothstep(0.20,0.52,k)*0.90,ink=max(0.07,px*1.5);float al=0.0;vec3 c=INK;
+  float d=oval(vU,E*R);
+  if(k<0.52){
+   float hole=H>0.02?oval(vU,E*R*max(H,0.02)):1.0,edge=max(d,-hole);
+   al=1.0-smoothstep(-px,px,edge);
+   vec3 f=mix(rich,mix(rich,vec3(1.0),0.5),1.0-smoothstep(-px,px,oval(vU-vec2(-0.34,0.24)*R,vec2(0.26,0.10)*R)));
+   c=mix(f,INK,smoothstep(-ink-px,-ink+px,edge));
+  }
+  float s=step(0.46,k)*(1.0-0.92*smoothstep(0.62,1.0,k)); // the skin splits into flying ovals, which shrink away
+  if(s>0.01){
+   vec2 q=vU/E;float a=atan(q.y,q.x),n=6.2831853/7.0,m=(floor(a/n)+0.5)*n;vec2 o=vec2(cos(m),sin(m)),at=o*E*mix(0.72,0.90,smoothstep(0.46,0.9,k)),v=vU-at;vec2 dir=normalize(at);
+   vec2 l=vec2(dot(v,dir),dot(v,vec2(-dir.y,dir.x)));float b=oval(l,vec2(0.17,0.125)*s),w=max(0.045,px*1.3),x=1.0-smoothstep(-px,px,b);
+   c=mix(c,mix(rich,INK,smoothstep(-w-px,-w+px,b)),x);al=max(al,x);
+  }
+  if(al<0.01)discard;gl_FragColor=vec4(c,al);
+ }`}));
+ m.frustumCulled=false;m.visible=false;m.renderOrder=6;scene.add(m);return m;
+})();
+let fxT=0,fxI=0,fxEnd=0;
+for(let i=0;i<FX_N;i++)fxBuf.array[i*FX_S+9]=FX_DEAD;
+function fxMark(i){const u=fxBuf.updateRange,a=i*FX_S,b=a+FX_S;if(u.count<0){u.offset=a;u.count=FX_S}else{const e=Math.max(u.offset+u.count,b);u.offset=Math.min(u.offset,a);u.count=e-u.offset}fxBuf.needsUpdate=true}
+function fxAdd(kind,p,v,c,wait,life,size,turn){ // only the slots that changed are sent
+ const i=fxI,a=fxBuf.array,o=i*FX_S;fxI=(fxI+1)%FX_N;
+ a[o]=p.x;a[o+1]=p.y;a[o+2]=p.z;a[o+3]=v.x;a[o+4]=v.y;a[o+5]=v.z;a[o+6]=c.r;a[o+7]=c.g;a[o+8]=c.b;a[o+9]=fxT+wait;a[o+10]=life;a[o+11]=size;a[o+12]=turn;a[o+13]=kind;
+ fxMark(i);fxEnd=Math.max(fxEnd,fxT+wait+life+(kind===FX_BUBBLE?POP_T:0));return i;
 }
-
-// ---- tracers: one ribbon mesh shared by every bullet
-const trcGeo=new THREE.BufferGeometry();
-(()=>{const idx=[],side=new Float32Array(TRC_MAX*4);for(let i=0;i<TRC_MAX;i++){const k=i*4;idx.push(k,k+1,k+2,k+1,k+3,k+2);side.set([-1,1,-1,1],k)}
- trcGeo.setIndex(idx);trcGeo.setAttribute('side',new THREE.BufferAttribute(side,1));
- for(const [n,s] of [['position',3],['other',3],['al',1]])trcGeo.setAttribute(n,new THREE.BufferAttribute(new Float32Array(TRC_MAX*4*s),s).setUsage(THREE.DynamicDrawUsage))})();
-const trcMesh=new THREE.Mesh(trcGeo,new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,
- vertexShader:'attribute vec3 other;attribute float side;attribute float al;varying float vA;varying float vS;void main(){vA=al;vS=side;vec4 a=modelViewMatrix*vec4(position,1.0),b=modelViewMatrix*vec4(other,1.0);vec3 d=normalize(b.xyz-a.xyz);vec3 s=normalize(cross(d,normalize(a.xyz)));a.xyz+=s*side*(0.012+0.0011*length(a.xyz));gl_Position=projectionMatrix*a;}',
- fragmentShader:'varying float vA;varying float vS;void main(){gl_FragColor=vec4(mix(vec3(1.0,0.72,0.2),vec3(1.0,0.98,0.8),1.0-abs(vS)),vA*(1.0-abs(vS)*0.5));}'}));
-trcMesh.frustumCulled=false;trcMesh.visible=false;trcMesh.renderOrder=4;scene.add(trcMesh);
-const trc=Array.from({length:TRC_MAX},()=>({t:0,a:new V3(),b:new V3()}));let trcI=0;
-function addTracer(a,b){const q=trc[trcI];trcI=(trcI+1)%TRC_MAX;q.a.copy(a);q.b.copy(b);q.t=0.09}
-function updateTracers(dt){
- const P=trcGeo.attributes.position,O=trcGeo.attributes.other,A=trcGeo.attributes.al;let n=0;
- for(const q of trc){if(q.t<=0)continue;const al=q.t/0.09;q.t-=dt;
-  // both ends point the same way, so the ribbon keeps its winding
-  const k=n*4;for(let i=0;i<4;i++){const e=i<2?q.a:q.b;P.setXYZ(k+i,e.x,e.y,e.z);O.setXYZ(k+i,e.x+(q.b.x-q.a.x),e.y+(q.b.y-q.a.y),e.z+(q.b.z-q.a.z));A.setX(k+i,i<2?al*0.25:al)}n++}
- trcMesh.visible=n>0;trcGeo.setDrawRange(0,n*6);if(n){P.needsUpdate=O.needsUpdate=A.needsUpdate=true}
+const _bv2=new V3(),_zero=new V3(),_white=new THREE.Color(0xffffff),BALL_COL=new THREE.Color(0x2fd8ff);
+let popGap=0;const popSound=z=>{if(popGap<=0){playPop(z);popGap=0.05}};
+const popAt=[]; // when to play the next pop sounds
+// a hit: one big oval pop on impact, then a cluster of bubbles that swell up and pop one after another
+function spawnBubbles(pt,n){
+ const g=SETTINGS.gfx,big=n>5;n=g==='low'?Math.min(n,6):g==='medium'?Math.min(n,10):n;
+ let c=(Math.random()*BUB_COLS.length)|0;fxAdd(FX_POP,pt,_zero,BUB_COLS[c],0,POP_T,big?0.78:0.5,rnd(-0.5,0.5));popSound(big?0.75:0.45);
+ for(let i=0;i<n;i++){
+  const a=Math.random()*Math.PI*2,y=rnd(-0.35,1),q=Math.sqrt(1-Math.min(1,y*y)),sp=rnd(1.9,4.4);c=(c+1+((Math.random()*3)|0))%BUB_COLS.length;
+  _bv2.set(Math.cos(a)*q*sp,y*sp*0.8+1.3,Math.sin(a)*q*sp);const life=0.16+0.5*(i/n)+rnd(0,0.12);
+  fxAdd(FX_BUBBLE,pt,_bv2,BUB_COLS[c],0,life,rnd(0.1,0.2),rnd(-0.7,0.7));
+  if(i%3===1&&popAt.length<8)popAt.push(fxT+life);
+ }
 }
+function addTracer(a,b){fxAdd(FX_TRACER,a,_bv2.subVectors(b,a),_white,0,0.09,1,0)}
+function updateFx(dt){
+ fxT+=dt;popGap-=dt;
+ for(let i=popAt.length-1;i>=0;i--)if(fxT>=popAt[i]){popAt[i]=popAt[popAt.length-1];popAt.pop();popSound(0.4)}
+ const on=fxT<fxEnd;fxMesh.visible=on;
+ if(on){fxU.uT.value=fxT;fxU.uPx.value=2*Math.tan(camera.fov*Math.PI/360)/Math.max(1,renderer.domElement.height)}
+ else if(fxT>300)fxReset(); // start the clock again now and then so it stays exact
+ updateSmoke(dt);
+}
+// forget everything still playing
+function fxReset(){for(let i=0;i<FX_N;i++)fxBuf.array[i*FX_S+9]=FX_DEAD;fxBuf.updateRange.offset=0;fxBuf.updateRange.count=FX_N*FX_S;fxBuf.needsUpdate=true;fxT=fxEnd=0;popAt.length=0;fxMesh.visible=false}
 
 // ---- bubble blaster shots
-const shots=Array.from({length:12},()=>({on:false,p:new V3(),v:new V3(),t:0,left:0,by:null,G:null}));
-function launch(by,G,o,dir){const q=shots.find(s=>!s.on);if(!q)return;q.on=true;q.p.copy(o);q.v.copy(dir).multiplyScalar(G.proj);q.t=0;q.left=G.range;q.by=by;q.G=G}
+const shots=Array.from({length:12},()=>({on:false,p:new V3(),v:new V3(),t:0,left:0,by:null,G:null,slot:0,born:0}));
+function launch(by,G,o,dir){const q=shots.find(s=>!s.on);if(!q)return;q.on=true;q.p.copy(o);q.v.copy(dir).multiplyScalar(G.proj);q.t=0;q.left=G.range;q.by=by;q.G=G;q.slot=fxAdd(FX_BALL,o,q.v,BALL_COL,0,G.range/G.proj+0.1,0.2,0);q.born=fxT}
 const _sd=new V3();
 function updateShots(dt){
  for(const q of shots){
@@ -1423,7 +1431,7 @@ function updateShots(dt){
   for(const o of entities){if(o===q.by||!o.alive)continue;const h=rayVsEntity(o,q.p,_sd,step+0.15,0.16);if(h&&(hit<0||h.d<hit)){hit=h.d;direct=o}}
   if(hit<0){q.p.addScaledVector(_sd,step);q.left-=step;if(q.p.y<groundY(q.p.x,q.p.z)+0.08||q.left<=0)hit=0;else continue}
   else q.p.addScaledVector(_sd,Math.max(0,hit-0.05));
-  q.on=false;
+  q.on=false;const k=q.slot*FX_S;if(fxBuf.array[k+13]===FX_BALL&&fxBuf.array[k+9]===Math.fround(q.born)){fxBuf.array[k+9]=FX_DEAD;fxMark(q.slot)}
   // splash: full on a direct hit, falling off with distance, blocked by walls
   for(const o of entities){
    if(!o.alive)continue;const c=o.rig.spheres[1].c,d=c.distanceTo(q.p);let k=o===direct?1:0;
@@ -1434,10 +1442,10 @@ function updateShots(dt){
   spawnBubbles(q.p,12);
  }
 }
-function clearFx(){while(bubs.length)bubFree.push(bubs.pop());while(pops.length)popFree.push(pops.pop());trc.forEach(q=>q.t=0);shots.forEach(q=>q.on=false);smokes.forEach(q=>q.t=0)}
+function clearFx(){fxReset();shots.forEach(q=>q.on=false);smokes.forEach(q=>q.t=0)}
 
 // ---- smoke for friend matches: a real cloud. The player who dropped it sees through it, the other one does not.
-const SMOKE_T=7,PUFFS=[];for(let i=0;i<9;i++)PUFFS.push([Math.cos(i*0.698)*1.55,0.75,Math.sin(i*0.698)*1.55,0.98]);for(let i=0;i<6;i++)PUFFS.push([Math.cos(i*1.047+0.4)*0.85,1.75,Math.sin(i*1.047+0.4)*0.85,0.95]);PUFFS.push([0,2.45,0,0.9]);
+const _im=new THREE.Matrix4(),SMOKE_T=7,PUFFS=[];for(let i=0;i<9;i++)PUFFS.push([Math.cos(i*0.698)*1.55,0.75,Math.sin(i*0.698)*1.55,0.98]);for(let i=0;i<6;i++)PUFFS.push([Math.cos(i*1.047+0.4)*0.85,1.75,Math.sin(i*1.047+0.4)*0.85,0.95]);PUFFS.push([0,2.45,0,0.9]);
 const smokes=[{t:0,x:0,z:0,mine:true},{t:0,x:0,z:0,mine:false}];let smokeMesh=null;
 function buildSmoke(){smokeMesh=smokes.map(s=>{const m=new THREE.InstancedMesh(new THREE.SphereGeometry(1,16,12),celMat({color:0xc9b2f2,transparent:s.mine,opacity:s.mine?0.28:1,depthWrite:!s.mine}),PUFFS.length);m.frustumCulled=false;m.count=0;m.visible=false;scene.add(m);return m})}
 function addSmoke(x,z,mine){Object.assign(smokes[mine?0:1],{t:SMOKE_T,x,z});if(mine)playSlide()}
@@ -1460,13 +1468,16 @@ function smokeHides(a,b){ // is the friend's cloud in the way?
 const BASE_SPEED=6.5,SLIDE_TIME=1.2,SLIDE_CD=3,MATCH_TIME=180,GOAL=15,RESPAWN_T=5,PROT_T=5,SWAP_T=0.28;
 const SPAWNS=[{x:-26,z:-26},{x:26,z:26}];
 let entities=[],feed=[],gameState='boot',matchTime=MATCH_TIME;
-let camYaw=0,camPitch=-0.05,shake={mag:0};
+let camYaw=0,camPitch=-0.05,shake={mag:0,now:0,t:0};
+// every swipe or mouse move goes through here, so aim assist knows which way the player is turning
+const look={x:0,y:0,rx:0,ry:0};
+function turnBy(x,y){camYaw+=x;const p=clampPitch(camPitch+y);look.x+=x;look.y+=p-camPitch;camPitch=p}
 let keys={},mouse={down:false,aim:false},fireQueued=false;
 const moveVec={x:0,y:0,mag:0};
 function initAudio(){
  if(!audioCtx){try{
   audioCtx=new (window.AudioContext||window.webkitAudioContext)();master=audioCtx.createGain();master.connect(audioCtx.destination);
-  const n=Math.floor(audioCtx.sampleRate*0.8);noiseBuf=audioCtx.createBuffer(1,n,audioCtx.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;
+  const n=Math.floor(audioCtx.sampleRate*0.8);noiseBuf=audioCtx.createBuffer(1,n,audioCtx.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;makeHitSounds();
  }catch(e){audioCtx=null;return}}
  master.gain.value=SETTINGS.sound==='off'?0:0.9;if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
 }
@@ -1487,13 +1498,13 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
 addEventListener('blur',()=>{keys={};mouse.down=mouse.aim=false});
 let lockIgnore=0;
-const lookScale=()=>{const p=entities[0];return SETTINGS.ls/100*lerp(1,camera.fov/70,p?p.aimK:0)*(SETTINGS.assist==='on'&&p&&p.onTarget?0.65:1)};
+const lookScale=()=>{const p=entities[0];return SETTINGS.ls/100*lerp(1,camera.fov/70,p?p.aimK:0)};
 addEventListener('mousemove',e=>{
  if(gameState!=='playing'||isTouch)return;
  // browsers send one bogus huge jump when the mouse gets locked to the game: ignore it
  if(e.timeStamp<lockIgnore||Math.abs(e.movementX)>280||Math.abs(e.movementY)>280)return;
  const s=lookScale();
- camYaw-=(e.movementX||0)*0.0024*s;camPitch=clampPitch(camPitch-(e.movementY||0)*0.002*s);
+ turnBy(-(e.movementX||0)*0.0024*s,-(e.movementY||0)*0.002*s);
 });
 canvas.addEventListener('mousedown',e=>{
  if(gameState!=='playing'||isTouch)return;
@@ -1537,7 +1548,7 @@ bindBtn('btnLeanL',p=>{p.leanToggle=p.leanToggle===-1?0:-1});bindBtn('btnLeanR',
 addEventListener('pointermove',e=>{
  const st=pointers.get(e.pointerId);if(!st)return;
  if(st.role==='move')setStick(e.clientX,e.clientY);
- else if(st.role==='look'||st.role==='fire'){const s=lookScale();camYaw-=(e.clientX-st.x)*0.0056*s;camPitch=clampPitch(camPitch-(e.clientY-st.y)*0.0045*s)}
+ else if(st.role==='look'||st.role==='fire'){const s=lookScale();turnBy(-(e.clientX-st.x)*0.0056*s,-(e.clientY-st.y)*0.0045*s)}
  st.x=e.clientX;st.y=e.clientY;
 });
 function release(e){
@@ -1842,6 +1853,7 @@ function stepEntity(en,idx,dt){
 
 // ================================================================ aim assist: gently steers toward an enemy already near your crosshair
 function assistAim(p,dt){
+ const sm=Math.min(1,25*dt);look.rx+=(look.x/dt-look.rx)*sm;look.ry+=(look.y/dt-look.ry)*sm;look.x=look.y=0;
  const b=entities[1],G=curGun(p);if(SETTINGS.assist!=='on'||!p.alive||!b.alive||!G)return;
  const firing=mouse.down||fireHeld()||keys[' '];let active=firing||moveVec.mag>0.1||p.aimLatch||mouse.aim;
  if(!active)for(const v of pointers.values())if(v.role==='look')active=true;
@@ -1849,7 +1861,10 @@ function assistAim(p,dt){
  const c=b.rig.spheres[1].c;_t.subVectors(c,camera.position);const d=_t.length();if(d>G.range+4)return;
  const dy=wrap(Math.atan2(-_t.x,-_t.z)-camYaw),dp=Math.asin(clamp(_t.y/d,-1,1))-camPitch,ang=Math.hypot(dy,dp),cone=clamp(1.9/d,0.075,0.22)*(p.aimK>0.5&&G.scope?0.45:1);
  if(ang>cone||ang<0.12/d||!hasLOS(camera.position,c)||smokeHides(camera.position,c))return;
- const k=Math.min(1,(firing?6:2.4)*(1-0.5*ang/cone)*dt);camYaw+=dy*k;camPitch=clampPitch(camPitch+dp*k);
+ const k=Math.min(1,(firing?6:2.4)*(1-0.5*ang/cone)*dt);
+ // help only while the finger rests or already turns that way; it never slows a swipe down
+ const calm=1-Math.min(1,Math.hypot(look.rx,look.ry)/1.2);
+ camYaw+=dy*k*(look.rx*dy<-0.02*Math.abs(dy)?0:calm);camPitch=clampPitch(camPitch+dp*k*(look.ry*dp<-0.02*Math.abs(dp)?0:calm));
 }
 
 // ================================================================ over-the-shoulder camera
@@ -1871,7 +1886,9 @@ function updateCamera(dt){
  const target=hitD<full+0.3?Math.max(0.1,hitD-0.3)/full:1;
  camFrac=target<camFrac?target:camFrac+(target-camFrac)*Math.min(1,6*dt);
  camera.position.copy(camHead).addScaledVector(_dir,full*Math.min(1,camFrac));
- if(shake.mag>0.02){const m=shake.mag*0.3*(scope?1-k*0.7:1);camera.position.x+=(Math.random()-0.5)*m;camera.position.y+=(Math.random()-0.5)*m*0.6;camera.position.z+=(Math.random()-0.5)*m;shake.mag*=Math.pow(0.02,dt)}else shake.mag=0;
+ // a kick is a short smooth sway. (Random jumps every frame looked like the game was stuttering.)
+ shake.t+=dt;shake.now+=(shake.mag-shake.now)*Math.min(1,22*dt);shake.mag=shake.mag>0.01?shake.mag*Math.pow(0.004,dt):0;
+ if(shake.now>0.004){const m=shake.now*0.16*(scope?1-k*0.7:1),a=Math.sin(shake.t*27)*m,b=Math.sin(shake.t*21+1)*m*0.6;camera.position.x+=rtx*a;camera.position.y+=b;camera.position.z+=rtz*a}
  camera.lookAt(_t.copy(camera.position).add(camDir));camera.rotateZ(-p.leanAmt*0.07);
 }
 // whatever is under the crosshair becomes the gun's aim point
@@ -2353,7 +2370,7 @@ function beginMatch(){ // built behind the VS card, so the fight itself starts s
  $('vsAn').textContent='You';$('vsAs').textContent=OUTFITS[PROFILE.outfit].name;$('vsBn').textContent=bot.name;$('vsBs').textContent=OUTFITS[bot.outfit].name;
  hero.rig.root.visible=homeStage.visible=false;camera.clearViewOffset();camera.fov=70;camera.updateProjectionMatrix();viewX=viewY=0;
  entities.forEach(dropEntity);entities=[mkEntity(mySpec(),false,second?1:0),mkEntity(bot,!net,second?0:1)];entities[1].remote=net;
- matchTime=MATCH_TIME;feed=[];hitT=hurtT=0;shake.mag=0;clearFx();pads.forEach(p=>{p.t=0;p.mesh.visible=true});clearInputs();faceCenter(entities[0]);setupMap(net?NET.go.map:PROFILE.map);if(net)movingCarts.forEach((c,i)=>c.ph=c.t=NET.go.ph[i]||0);
+ matchTime=MATCH_TIME;feed=[];hitT=hurtT=0;shake.mag=shake.now=0;look.x=look.y=look.rx=look.ry=0;clearFx();pads.forEach(p=>{p.t=0;p.mesh.visible=true});clearInputs();faceCenter(entities[0]);setupMap(net?NET.go.map:PROFILE.map);if(net)movingCarts.forEach((c,i)=>c.ph=c.t=NET.go.ph[i]||0);
  checkBadge();setState('intro');introT=net?2.2:1.7;resetHud();
  entities.forEach(e=>poseRig(e,0.016));updateCamera(0.016);computeAimPoint(entities[0]);updateHUD();
 }
@@ -2438,9 +2455,10 @@ seg('assistSet',ONOFF,()=>SETTINGS.assist,setOpt('assist'));seg('soundSet',ONOFF
 seg('fpsSet',ONOFF,()=>SETTINGS.fps,setOpt('fps',()=>EL.fps.style.display=SETTINGS.fps==='on'?'block':'none'));
 
 // ---- graphics level, plus automatic resolution: if frames run slow, drop the pixel count instead of stuttering
-let resScale=1;
+let resScale=1,sizeKey='';
 function resize(){
- const cap={low:1,medium:1.5,high:2}[SETTINGS.gfx];renderer.setPixelRatio(Math.max(0.6,Math.min(devicePixelRatio||1,cap)*resScale));renderer.setSize(innerWidth,innerHeight);
+ const cap={low:1,medium:1.5,high:2}[SETTINGS.gfx];const r=Math.max(0.6,Math.min(devicePixelRatio||1,cap)*resScale),w=innerWidth,h=innerHeight,key=w+'x'+h+'@'+r;
+ if(key!==sizeKey){sizeKey=key;renderer.setDrawingBufferSize(w,h,r);canvas.style.width=w+'px';canvas.style.height=h+'px'}
  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();dirty=3;
 }
 function applyGfx(){
@@ -2453,7 +2471,9 @@ function watchFrames(ms){
  frameAvg+=(ms-frameAvg)*0.05;
  if(SETTINGS.fps==='on'&&frameN%20===0)text('fps',Math.round(1000/frameAvg)+' fps'+(NET.match&&NET.rtt?'  '+Math.round(NET.rtt)+' ms':''));
  if(ms>120)return;slowT=frameAvg>22?slowT+ms:0;
- if(slowT>1500&&resScale>0.55){slowT=0;frameAvg=16;resScale=Math.max(0.55,resScale-0.15);resize()}
+ // changing the resolution costs a moment, so wait for a gap in the fight (but not for ever)
+ const p=entities[0],busy=gameState==='playing'&&p&&p.alive&&(p.fireHold>0||hitT>0||hurtT>0||fxT<fxEnd);
+ if(slowT>(busy?6000:1500)&&resScale>0.55){slowT=0;frameAvg=16;resScale=Math.max(0.55,resScale-0.15);resize()}
 }
 function onResize(){resize();if(gameState==='home'){if(panel)showPanel(panel);else layoutHome()}checkRotate()}
 addEventListener('resize',onResize);addEventListener('orientationchange',()=>setTimeout(onResize,250));
