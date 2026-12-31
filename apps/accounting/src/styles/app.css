@@ -266,7 +266,7 @@ dialog::backdrop { background: rgb(17 20 37 / 45%); }
 @media (max-width: 640px) {
   h1 { font-size: 27px; }
   .head-tools { width: 100%; }
-  .search { flex: 1; } .search input { width: 100%; }
+  .search { flex: 1; } .search input { width: 100%; padding: 8px 6px 8px 34px; text-overflow: ellipsis; } .search input::placeholder { text-overflow: ellipsis; } .search input::-webkit-search-cancel-button { display: none; } .search > svg { left: 12px; }
   .card { padding: 18px; border-radius: 20px; }
   .dash, .dash-2, .dash-3 { gap: 14px; }
   .stat { min-height: 158px; padding: 15px; border-radius: 20px; } .stat .value { font-size: 30px; } .stat .label { font-size: 15px; } .trend { top: 15px; right: 12px; }
