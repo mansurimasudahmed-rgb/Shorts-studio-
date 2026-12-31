@@ -77,8 +77,10 @@ figure into the books that nobody confirmed.
 - Money is whole cents everywhere. Percentages are whole basis points. No floating-point money.
 - Joining is by invite code because the free Supabase plan does not email people outside the
   owner's team, and because open sign-up would let strangers spend the owner's AI credits.
-- AI runs in Netlify functions, through Netlify's AI Gateway when available or an
-  `ANTHROPIC_API_KEY`. Each accountant has a daily limit.
+- AI and invite codes run in Supabase Edge Functions, with the owner's own Anthropic key. Netlify
+  only serves the pages. Netlify's built-in AI was rejected: it spends the same free monthly
+  credits that keep BillSnap online, and Netlify pauses every site in the account when they run
+  out. Each accountant has a daily AI limit.
 - Everything except AI keeps working when AI is unavailable: categorizing falls back to keyword
   rules, reminders to a standard message, receipts to typing it in.
 - "Hours saved" is an estimate: minutes per automated task, editable in Settings, labelled as an
