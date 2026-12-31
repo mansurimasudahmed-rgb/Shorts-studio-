@@ -23,6 +23,9 @@ export function financialYear(yearEnd: number, year: number): { from: IsoDate; t
   return { from: addDays(monthEnd(addMonths(`${to.slice(0, 7)}-01`, -12)), 1), to }
 }
 
+/** SARS's rates for a tax year cover financial years ending from 1 April before it to 31 March in it. */
+export const endsInYear = (yearEnd: number, taxYear: number) => (yearEnd <= 3 ? taxYear : taxYear - 1)
+
 const weekdayBefore = (date: IsoDate) => {
   let d = date
   while ([0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay())) d = addDays(d, -1)

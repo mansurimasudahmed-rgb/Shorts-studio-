@@ -145,7 +145,7 @@ function RatesCard() {
   ]
   return (
     <section className="card stack">
-      <div className="card-head" style={{ margin: 0 }}><div><h2>Tax rates in use</h2><p className="sub">{SARS_CHECKED ? `Checked against SARS on ${formatDate(SARS_CHECKED)}` : 'Not checked yet'}</p></div><select className="pick" aria-label="Tax year" value={year} onChange={(e) => setYear(e.target.value)}>{RATES.map((x) => <option key={x.year}>{x.year}</option>)}</select></div>
+      <div className="card-head" style={{ margin: 0 }}><div><h2>Tax rates in use</h2><p className="sub">Checked against SARS on {formatDate(SARS_CHECKED)}</p></div><select className="pick" aria-label="Tax year" value={year} onChange={(e) => setYear(e.target.value)}>{RATES.map((x) => <option key={x.year}>{x.year}</option>)}</select></div>
       <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {table('Personal income tax', r.personal.brackets)}{table('Small business corporations', r.business.sbc)}{table('Turnover tax', r.business.turnover)}
     </section>

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { profitFor } from '../domain/books'
 import { categoryInfo } from '../domain/categories'
-import { financialYear } from '../domain/returns'
+import { endsInYear, financialYear } from '../domain/returns'
 import type { Client, ReturnType, TaxReturn } from '../domain/types'
 import { useApp } from '../data/store'
 import { formatDate, taxYearOf } from '../lib/dates'
@@ -21,7 +21,7 @@ const START: Record<Client['kind'], Kind> = { individual: 'personal', sole_prop:
 
 type Values = Record<string, string>
 interface Result { title: string; amount: Cents; notes?: ReactNode; steps: Step[]; save?: { type: ReturnType; period: string; amount: Cents } }
-interface Books { client: Client; from: string; to: string; income: Cents; profit: Cents; sales: Cents; uncategorized: number; count: number }
+interface Books { client: Client; period: string; from: string; to: string; income: Cents; profit: Cents; sales: Cents; uncategorized: number; count: number }
 
 export function TaxCalculator({ client, setClient }: { client: string; setClient: (v: string) => void }) {
   const { data, today } = useApp()
@@ -31,10 +31,11 @@ export function TaxCalculator({ client, setClient }: { client: string; setClient
   const [year, setYear] = useState(hasRates(now) ? now : LATEST.year)
   const books = useMemo((): Books | null => {
     if (!who) return null
-    const { from, to } = financialYear(who.yearEnd, year)
+    const ends = endsInYear(who.yearEnd, year)
+    const { from, to } = financialYear(who.yearEnd, ends)
     const p = profitFor(data, who.id, from, to)
     const sales = data.txs.filter((t) => t.clientId === who.id && t.date >= from && t.date <= to && t.type === 'income' && categoryInfo(t.category)?.name === 'Sales').reduce((s, t) => s + t.amount - t.vat, 0)
-    return { client: who, from, to, income: p.income, profit: p.profit, sales, uncategorized: p.uncategorized, count: p.count }
+    return { client: who, period: String(ends), from, to, income: p.income, profit: p.profit, sales, uncategorized: p.uncategorized, count: p.count }
   }, [data, who, year])
   const rates = ratesFor(year)
   const Panel = PANELS[kind]
@@ -47,7 +48,7 @@ export function TaxCalculator({ client, setClient }: { client: string; setClient
       </div></section>
       {now > LATEST.year && <p className="note warn">The {now} tax year has started, but its rates are not in this app yet. These results use {LATEST.year} rates.</p>}
       <Panel key={`${kind}-${year}-${client}`} rates={rates} books={books} />
-      <p className="muted small">Uses SARS rates for the {rates.year} tax year{SARS_CHECKED ? `, checked against SARS on ${formatDate(SARS_CHECKED)}` : ''}. Check the result before you file.</p>
+      <p className="muted small">Uses SARS rates for the {rates.year} tax year, checked against SARS on {formatDate(SARS_CHECKED)}. Check the result before you file.</p>
     </div>
   )
 }
@@ -106,7 +107,7 @@ function Personal({ rates, books }: PanelProps) {
   const result = useMemo((): Result | null => {
     if (bad || !m) return null
     const r = personalTax(rates.personal, { ...emptyPersonal, age: v.age as AgeGroup, salary: m[0]!, otherIncome: m[1]!, interest: m[2]!, capitalGain: m[3]!, retirement: m[4]!, otherDeductions: m[5]!, medicalFees: m[6]!, medicalOutOfPocket: m[7]!, paid: m[8]!, medicalMembers: people!, medicalMonths: months!, disability })
-    return { title: r.due < 0 ? 'Refund' : 'Still to pay', amount: Math.abs(r.due), steps: r.steps, notes: `Tax for the year ${formatMoney(r.tax)}. Average rate ${formatPercent(r.effective)}, top rate ${formatPercent(r.marginal)}.`, save: { type: 'ITR12', period: String(rates.year), amount: r.due } }
+    return { title: r.due < 0 ? 'Refund' : 'Still to pay', amount: Math.abs(r.due), steps: r.steps, notes: `Tax for the year ${formatMoney(r.tax)}. Average rate ${formatPercent(r.effective)}, top rate ${formatPercent(r.marginal)}.`, save: { type: 'ITR12', period: books?.period ?? String(rates.year), amount: r.due } }
   }, [v, disability, rates])
   return <Layout books={books} bad={bad} result={result} inputs={<>
     <div className="grid-2">
@@ -132,9 +133,9 @@ function Business({ rates, books }: PanelProps) {
   const kind = v.kind as BusinessKind
   const r = bad ? null : businessTax(rates.business, { kind, profit: m[0]!, lossBroughtForward: m[1]!, paid: m[2]! })
   const tooBig = kind === 'sbc' && !!books && books.sales > rates.business.sbcTurnoverLimit
-  return <Layout books={books} bad={bad} result={r && { title: r.due < 0 ? 'Refund' : 'Still to pay', amount: Math.abs(r.due), steps: r.steps, notes: <>Average rate {formatPercent(r.effective)}.{r.lossCarriedForward > 0 && ` Loss to carry to next year: ${formatMoney(r.lossCarriedForward)}.`}</>, save: { type: kind === 'trust' ? 'ITR12T' : 'ITR14', period: String(rates.year), amount: r.due } }} inputs={<>
+  return <Layout books={books} bad={bad} result={r && { title: r.due < 0 ? 'Refund' : 'Still to pay', amount: Math.abs(r.due), steps: r.steps, notes: <>Average rate {formatPercent(r.effective)}.{r.lossCarriedForward > 0 && ` Loss to carry to next year: ${formatMoney(r.lossCarriedForward)}.`}</>, save: { type: kind === 'trust' ? 'ITR12T' : 'ITR14', period: books?.period ?? String(rates.year), amount: r.due } }} inputs={<>
     <SelectField label="Type" value={kind} onChange={set('kind')} options={businessKinds} />
-    {money('profit', 'Taxable profit before old losses', 'Use a minus for a loss.', true)}{money('loss', 'Loss from earlier years')}{money('paid', 'Provisional tax already paid')}
+    {money('profit', 'Taxable profit before old losses', 'Use a minus for a loss. Add 80% of any capital gain.', true)}{money('loss', 'Loss from earlier years')}{money('paid', 'Provisional tax already paid')}
     {kind === 'sbc' && <p className={tooBig ? 'note warn' : 'note plain'}>{tooBig ? 'These sales are over the limit for a small business corporation, so normal company tax applies. ' : ''}To use these rates, yearly sales must be {formatMoney(rates.business.sbcTurnoverLimit, { whole: true })} or less, and SARS's rules on owners, investment income and personal services must be met.</p>}
     {kind === 'trust' && <p className="note plain">This is the rate for normal trusts. Special trusts use personal tax rates.</p>}
   </>} />
@@ -147,7 +148,7 @@ function Turnover({ rates, books }: PanelProps) {
   const r = bad ? null : turnoverTax(rates.business, m[0]!)
   const steps: Step[] = r ? [...r.steps, ...(m![1] ? [{ label: 'Less tax already paid', amount: -m![1]! }] : [])] : []
   const due = r ? r.tax - (m?.[1] ?? 0) : 0
-  return <Layout books={books} bad={bad} result={r && (r.qualifies ? { title: due < 0 ? 'Refund' : 'Still to pay', amount: Math.abs(due), steps, notes: `Average rate ${formatPercent(r.effective)} of sales.`, save: { type: 'TT03', period: String(rates.year), amount: due } } : { title: 'Turnover tax does not apply', amount: 0, steps: [], notes: `Yearly sales are over ${formatMoney(rates.business.turnoverLimit, { whole: true })}, so normal tax applies.` })} inputs={<>
+  return <Layout books={books} bad={bad} result={r && (r.qualifies ? { title: due < 0 ? 'Refund' : 'Still to pay', amount: Math.abs(due), steps, notes: `Average rate ${formatPercent(r.effective)} of sales.`, save: { type: 'TT03', period: books?.period ?? String(rates.year), amount: due } } : { title: 'Turnover tax does not apply', amount: 0, steps: [], notes: `Yearly sales are over ${formatMoney(rates.business.turnoverLimit, { whole: true })}, so normal tax applies.` })} inputs={<>
     {money('sales', 'Sales for the year', 'Total sales, before any expenses.')}{money('paid', 'Tax already paid')}
   </>} />
 }
@@ -167,9 +168,10 @@ function Provisional({ rates, books }: PanelProps) {
     <SelectField label="Who" value={who} onChange={set('who')} options={[['individual', 'Person'], ...businessKinds]} />
     <SelectField label="Payment" value={v.payment!} onChange={set('payment')} options={[['1', 'First (six months in)'], ['2', 'Second (year end)']]} />
     <div className="span-2">{money('estimate', 'Estimated taxable income for the full year')}</div>
+    {(who === 'company' || who === 'sbc') && <p className="note plain small span-2">For companies these rates are for {rates.companyPeriod}. Pick the tax year to match.</p>}
     {who === 'individual' && <><SelectField label="Age" value={v.age!} onChange={set('age')} options={ageOptions} />{members(v, set)}</>}
     {money('paye', second ? 'PAYE for the full year' : 'PAYE for the first six months')}
-    {second && <>{money('first', 'First payment made')}{money('actual', 'Real taxable income, if known', 'Checks for a penalty.')}{money('basic', 'Income on the last SARS assessment', 'SARS calls this the basic amount.')}</>}
+    {second && <>{money('first', 'First payment made')}{money('actual', 'Real taxable income, if known', 'Checks for a penalty.')}{money('basic', 'Income on the last SARS assessment', 'Leave out capital gains. SARS calls this the basic amount.')}</>}
   </div>} />
 }
 

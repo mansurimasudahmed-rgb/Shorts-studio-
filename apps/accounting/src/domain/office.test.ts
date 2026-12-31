@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseCsv } from '../lib/csv'
 import { detectColumns, quickBooksRows, readBank } from './importBank'
-import { financialYear, periodLabel, usualDueDate, withStatus } from './returns'
+import { endsInYear, financialYear, periodLabel, usualDueDate, withStatus } from './returns'
 import type { TaxReturn } from './types'
 
 const read = (csv: string, existing: Parameters<typeof readBank>[2] = []) => {
@@ -61,6 +61,11 @@ describe('returns', () => {
     expect(financialYear(2, 2028)).toEqual({ from: '2027-03-01', to: '2028-02-29' })
     expect(financialYear(12, 2026)).toEqual({ from: '2026-01-01', to: '2026-12-31' })
     expect(financialYear(6, 2026)).toEqual({ from: '2025-07-01', to: '2026-06-30' })
+  })
+  it('matches a year-end to the SARS rates for it: years ending 1 April to 31 March', () => {
+    // The 2027 rates cover years ending from 1 April 2026 to 31 March 2027.
+    const end = (month: number) => financialYear(month, endsInYear(month, 2027)).to
+    expect([1, 2, 3, 4, 6, 12].map(end)).toEqual(['2027-01-31', '2027-02-28', '2027-03-31', '2026-04-30', '2026-06-30', '2026-12-31'])
   })
   it('names periods', () => expect(['2026-11', '2027-P2', '2026'].map(periodLabel)).toEqual(['Nov 2026', '2027 second payment', '2026']))
 })
