@@ -1,7 +1,7 @@
 import { addDays, addMonths, dateZA, daysBetween, monthOf, quarterOf, type IsoDate } from '../lib/dates'
 import type { Cents } from '../lib/money'
 import { reconciledClients, share } from './books'
-import type { Client, Dataset, Settings, Tx } from './types'
+import type { Client, Dataset, Doc, Settings, Tx } from './types'
 
 export interface MonthCount { month: string; value: number }
 export interface OwingClient {
@@ -59,7 +59,12 @@ export function chaseList(data: Dataset, today: IsoDate): OwingClient[] {
     const on = dateZA(new Date(r.sentAt))
     if (on > (lastReminder.get(r.clientId) ?? '')) lastReminder.set(r.clientId, on)
   }
-  const docs = Map.groupBy(data.docs, (d) => d.clientId)
+  const docs = new Map<string, Doc[]>()
+  for (const d of data.docs) {
+    const own = docs.get(d.clientId)
+    if (own) own.push(d)
+    else docs.set(d.clientId, [d])
+  }
   const list: OwingClient[] = []
   for (const client of data.clients) {
     if (client.archived) continue

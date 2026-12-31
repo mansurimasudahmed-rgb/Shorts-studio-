@@ -50,6 +50,8 @@ export interface Tx {
   /** 0 to 100, only for AI and keyword suggestions. */
   confidence: number | null
   source: 'manual' | 'import' | 'receipt'
+  /** Lines printed on a receipt. */
+  items: { label: string; amount: Cents }[] | null
   filePath: string | null
   createdAt: string
 }

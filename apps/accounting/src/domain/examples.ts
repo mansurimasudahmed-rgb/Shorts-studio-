@@ -103,7 +103,7 @@ export function buildExample(today: IsoDate): Dataset {
         const amount: Cents = Math.max(5_000, Math.round(rand * size * (0.85 + rnd() * 0.3) * 100))
         data.txs.push({
           id: id(), clientId: client.id, date, description, type, amount, ...defaultVat(client, category, amount, 1500), category, categorySource: category ? by : null,
-          confidence: by === 'ai' && category ? 84 + Math.floor(rnd() * 16) : null, source, filePath: null, createdAt: `${date}T${STAMP}`,
+          confidence: by === 'ai' && category ? 84 + Math.floor(rnd() * 16) : null, source, items: null, filePath: null, createdAt: `${date}T${STAMP}`,
         })
       }
       add('income', `Invoice ${1000 + m * 50 + c}`, 118_000, 'Sales', 'ai')
@@ -117,12 +117,12 @@ export function buildExample(today: IsoDate): Dataset {
   const active = (name: string) => data.clients.find((c) => c.name === name)!
   UNSORTED.forEach((text, i) => {
     const client = data.clients[i * 4]!
-    data.txs.push({ id: id(), clientId: client.id, date: addDays(today, -i), description: text, type: 'expense', amount: 48_500 + i * 13_725, vat: 0, treatment: 'none', category: null, categorySource: null, confidence: null, source: 'import', filePath: null, createdAt: `${addDays(today, -i)}T${STAMP}` })
+    data.txs.push({ id: id(), clientId: client.id, date: addDays(today, -i), description: text, type: 'expense', amount: 48_500 + i * 13_725, vat: 0, treatment: 'none', category: null, categorySource: null, confidence: null, source: 'import', items: null, filePath: null, createdAt: `${addDays(today, -i)}T${STAMP}` })
   })
   const shop = active('Karoo Coffee Roasters')
   data.txs.push({
     id: id(), clientId: shop.id, date: today, description: 'Metro Office Supply', type: 'expense', amount: 106_500, ...defaultVat(shop, 'Office supplies', 106_500, 1500),
-    category: 'Office supplies', categorySource: 'ai', confidence: 98, source: 'receipt', filePath: null, createdAt: `${today}T23:59:00.000Z`,
+    category: 'Office supplies', categorySource: 'ai', confidence: 98, source: 'receipt', items: [{ label: 'A4 paper x5', amount: 32_500 }, { label: 'Toner', amount: 74_000 }], filePath: null, createdAt: `${today}T23:59:00.000Z`,
   })
 
   // 46 of 50 clients agree with the bank this quarter. The other four are still open.

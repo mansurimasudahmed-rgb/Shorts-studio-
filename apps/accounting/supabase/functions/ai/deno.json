@@ -1,0 +1,8 @@
+{
+  "imports": {
+    "@anthropic-ai/sdk": "npm:@anthropic-ai/sdk@1.25.0",
+    "@anthropic-ai/sdk/helpers/beta/zod": "npm:@anthropic-ai/sdk@1.25.0/helpers/beta/zod",
+    "@supabase/server": "npm:@supabase/server@1.10.0",
+    "zod": "npm:zod@4.6.7"
+  }
+}

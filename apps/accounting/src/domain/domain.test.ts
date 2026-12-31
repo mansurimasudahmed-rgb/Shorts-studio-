@@ -14,7 +14,7 @@ const client = (id: string, x: Partial<Client> = {}): Client => ({
 let n = 0
 const doc = (clientId: string, x: Partial<Doc> = {}): Doc => ({ id: `d${++n}`, clientId, title: 'Bank statement', requestedOn: '2026-12-10', dueOn: null, receivedOn: null, filePath: null, ...x })
 const tx = (clientId: string, x: Partial<Tx> = {}): Tx => ({
-  id: `t${++n}`, clientId, date: '2026-12-10', description: 'x', type: 'expense', amount: 11_500, vat: 0, treatment: 'none', category: 'Rent', categorySource: 'manual', confidence: null, source: 'manual', filePath: null, createdAt: '2026-12-10T10:00:00Z', ...x,
+  id: `t${++n}`, clientId, date: '2026-12-10', description: 'x', type: 'expense', amount: 11_500, vat: 0, treatment: 'none', category: 'Rent', categorySource: 'manual', confidence: null, source: 'manual', items: null, filePath: null, createdAt: '2026-12-10T10:00:00Z', ...x,
 })
 const set = (x: Partial<Dataset>): Dataset => ({ ...emptyDataset(), ...x })
 const view = (d: Dataset) => dashboard(d, defaultSettings, today)
