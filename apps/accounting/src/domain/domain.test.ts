@@ -63,6 +63,7 @@ describe('chasing', () => {
     const c = client('a', { name: 'Sky Motors' })
     expect(joinList(['a', 'b', 'c'])).toBe('a, b and c')
     expect(standardMessage(c, ['the bank statement'], '2026-12-20', 'Adeel', today)).toBe('Hi Sam, we still need the bank statement for Sky Motors. Please send it by 20 Dec 2026. A photo or PDF is fine. Thank you, Adeel')
+    expect(standardMessage({ ...c, contact: '' }, ['x'], null, 'Adeel', today)).toMatch(/^Hi Sky Motors, /)
     expect(whatsappLink('082 123 4567', 'a & b?')).toBe('https://wa.me/27821234567?text=a%20%26%20b%3F')
     expect(whatsappLink('123', 'x')).toBeNull()
     expect(emailLink('sam@shop.example', 'Docs', 'a\nb')).toBe('mailto:sam@shop.example?subject=Docs&body=a%0Ab')

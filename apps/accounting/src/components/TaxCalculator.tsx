@@ -53,7 +53,7 @@ export function TaxCalculator({ client, setClient }: { client: string; setClient
 }
 
 function Layout({ inputs, result, bad, books }: { inputs: ReactNode; result: Result | null; bad: boolean; books: Books | null }) {
-  const { data } = useApp()
+  const { data, today } = useApp()
   const [saving, setSaving] = useState<TaxReturn | null>(null)
   const saveTo = result?.save
   const open = () => {
@@ -65,7 +65,7 @@ function Layout({ inputs, result, bad, books }: { inputs: ReactNode; result: Res
   return (
     <div className="split">
       <section className="card stack no-print">
-        {books && <p className="note plain small">From {books.client.name}, {formatDate(books.from)} to {formatDate(books.to)}: {books.count} transactions, before VAT.{books.uncategorized > 0 && ` ${books.uncategorized} have no category yet, so check them first.`} Tax rules such as wear and tear are not in these figures.</p>}
+        {books && <p className="note plain small">From {books.client.name}, {formatDate(books.from)} to {formatDate(books.to)}: {books.count} {books.count === 1 ? 'transaction' : 'transactions'}, before VAT.{books.to > today && ' This year is not over yet, so these are the figures so far.'}{books.uncategorized > 0 && ` ${books.uncategorized} without a category, so check ${books.uncategorized === 1 ? 'it' : 'them'} first.`} Tax rules such as wear and tear are not in these figures.</p>}
         {inputs}
       </section>
       <section className="card stack" aria-live="polite">

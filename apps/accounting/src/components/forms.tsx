@@ -7,7 +7,7 @@ import { periodStyle, STATUS_ORDER, usualDueDate, withStatus } from '../domain/r
 import { kindLabels, returnLabels, statusLabels, type Client, type ClientKind, type Doc, type ReturnStatus, type ReturnType, type TaxReturn, type Tx } from '../domain/types'
 import { aiReady, writeReminder } from '../data/ai'
 import { openFile, remove, save, toast, uploadFile, useApp } from '../data/store'
-import { addDays, addMonths, daysBetween, formatDate, isDate, monthOf, monthShort } from '../lib/dates'
+import { addDays, addMonths, daysBetween, formatDate, isDate, monthOf, monthShort, taxYearOf } from '../lib/dates'
 import { download, toCsv } from '../lib/csv'
 import { FILE_TYPES, prepareFile } from '../lib/image'
 import { formatMoney, moneyInput, parseMoney } from '../lib/money'
@@ -289,7 +289,7 @@ export function ReturnForm({ ret, preset, onClose }: { ret?: TaxReturn; preset?:
     if (ret) return ret
     const client = clients.get(preset?.clientId ?? '')
     const type = preset?.type ?? (client ? defaultReturnType[client.kind] : 'VAT201')
-    const period = preset?.period ?? (periodStyle(type) === 'month' ? monthOf(addMonths(today, -1)) : periodStyle(type) === 'payment' ? periodOptions(type, today)[0]![0] : String(Number(today.slice(0, 4)) - 1))
+    const period = preset?.period ?? (periodStyle(type) === 'month' ? monthOf(addMonths(today, -1)) : periodStyle(type) === 'payment' ? periodOptions(type, today)[0]![0] : String(taxYearOf(today) - 1))
     return { id: newId(), clientId: '', status: 'in_progress', amount: null, workings: null, readyOn: null, filedOn: null, ...preset, type, period, dueOn: preset?.dueOn ?? usualDueDate(type, period, client) ?? '' }
   })
   const [amount, setAmount] = useState(() => (r.amount === null ? '' : moneyInput(Math.abs(r.amount))))
@@ -300,7 +300,7 @@ export function ReturnForm({ ret, preset, onClose }: { ret?: TaxReturn; preset?:
   const change = (patch: Partial<TaxReturn>) => setR((old) => {
     const next = { ...old, ...patch }
     if (patch.clientId && !ret && !preset?.type) next.type = defaultReturnType[clients.get(patch.clientId)!.kind]
-    if (next.type !== old.type && periodStyle(next.type) !== periodStyle(old.type)) next.period = periodStyle(next.type) === 'month' ? monthOf(addMonths(today, -1)) : periodStyle(next.type) === 'payment' ? periodOptions(next.type, today)[0]![0] : String(Number(today.slice(0, 4)) - 1)
+    if (next.type !== old.type && periodStyle(next.type) !== periodStyle(old.type)) next.period = periodStyle(next.type) === 'month' ? monthOf(addMonths(today, -1)) : periodStyle(next.type) === 'payment' ? periodOptions(next.type, today)[0]![0] : String(taxYearOf(today) - 1)
     if (next.type !== old.type || next.period !== old.period || next.clientId !== old.clientId) next.dueOn = usualDueDate(next.type, next.period, clients.get(next.clientId)) ?? (next.type === old.type && next.period === old.period ? next.dueOn : '')
     return next
   })

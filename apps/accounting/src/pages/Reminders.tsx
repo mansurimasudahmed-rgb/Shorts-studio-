@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'wouter'
-import { RequestDocs, SendReminder } from '../components/forms'
+import { RequestDocs, SendReminder, useClientMap } from '../components/forms'
 import { Avatar, Button, Empty, PageHead } from '../components/ui'
 import { chaseList, type OwingClient } from '../domain/dashboard'
 import { openDocs } from '../domain/reminders'
@@ -16,6 +16,7 @@ export function Reminders() {
   const { data, today } = useApp()
   const [asking, setAsking] = useState(false)
   const [queue, setQueue] = useState<string[] | null>(null)
+  const names = useClientMap()
   const list = useMemo(() => chaseList(data, today).filter((c) => c.state !== 'done'), [data, today])
   const collected = useMemo(() => data.docs.filter((d) => d.receivedOn).sort((a, b) => b.receivedOn!.localeCompare(a.receivedOn!) || a.id.localeCompare(b.id)).slice(0, 60), [data.docs])
   const last = useMemo(() => new Map([...data.reminders].sort((a, b) => a.sentAt.localeCompare(b.sentAt)).map((r) => [r.clientId, dateZA(new Date(r.sentAt))])), [data.reminders])
@@ -38,7 +39,7 @@ export function Reminders() {
             {last.has(c.client.id) && <p className="muted small">Last reminder: {formatDate(last.get(c.client.id))}</p>}
           </section>
         )) : <section className="card"><Empty title="All documents are in" text="Ask a client for something and it is followed here."><Button look="primary" onClick={() => setAsking(true)}>Request docs</Button></Empty></section>}
-        <section className="card"><div className="card-head"><h2>Latest documents in</h2></div><DocTable docs={collected} /></section>
+        <section className="card"><div className="card-head"><h2>Latest documents in</h2></div><DocTable docs={collected} names={names} /></section>
       </div>
       {asking && <RequestDocs onClose={() => setAsking(false)} />}
       {queue && <SendReminder clientIds={queue} onClose={() => setQueue(null)} />}

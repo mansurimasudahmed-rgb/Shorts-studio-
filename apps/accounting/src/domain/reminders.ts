@@ -8,7 +8,7 @@ export function joinList(items: string[]): string {
 
 /** The message used when AI is off, and the starting point the accountant can edit. */
 export function standardMessage(client: Client, titles: string[], due: IsoDate | null, sender: string, today: IsoDate): string {
-  const first = (client.contact || client.name).split(' ')[0]
+  const first = client.contact.trim().split(/\s+/)[0] || client.name
   const when = !due ? 'as soon as you can' : due < today ? `as soon as you can, as they were due on ${formatDate(due)}` : `by ${formatDate(due)}`
   return `Hi ${first}, we still need ${joinList(titles)} for ${client.name}. Please send ${titles.length === 1 ? 'it' : 'them'} ${when}. A photo or PDF is fine. Thank you, ${sender}`
 }

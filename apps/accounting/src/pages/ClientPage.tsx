@@ -5,7 +5,7 @@ import { Button, Confirm, Empty, PageHead, useAction } from '../components/ui'
 import { profitFor, reconcile } from '../domain/books'
 import { emailLink, whatsappLink } from '../domain/reminders'
 import { financialYear, periodLabel } from '../domain/returns'
-import { kindLabels, statusLabels, type Doc, type TaxReturn, type Tx } from '../domain/types'
+import { kindLabels, statusLabels, type Client, type Doc, type TaxReturn, type Tx } from '../domain/types'
 import { openFile, receiveDocs, remove, save, toast, useApp } from '../data/store'
 import { formatDate, quarterOf } from '../lib/dates'
 import { formatMoney } from '../lib/money'
@@ -96,7 +96,7 @@ export function ClientPage({ id }: { id: string }) {
   )
 }
 
-export function DocTable({ docs, limit = 10 }: { docs: Doc[]; limit?: number }) {
+export function DocTable({ docs, limit = 10, names }: { docs: Doc[]; limit?: number; names?: Map<string, Client> }) {
   const [more, setMore] = useState(limit)
   const [gone, setGone] = useState<Doc | null>(null)
   if (!docs.length) return <p className="muted">No documents yet.</p>
@@ -105,7 +105,7 @@ export function DocTable({ docs, limit = 10 }: { docs: Doc[]; limit?: number }) 
       <table className="table docs"><thead><tr><th>Document</th><th>Status</th><th /></tr></thead><tbody>
         {docs.slice(0, more).map((d) => <tr key={d.id}>
           <td>{d.filePath ? <button type="button" className="link" onClick={() => openFile(d.filePath!)}>{d.title}</button> : d.title}</td>
-          <td className="muted small">{d.receivedOn ? `In on ${formatDate(d.receivedOn)}` : `Asked ${formatDate(d.requestedOn)}${d.dueOn ? `, needed by ${formatDate(d.dueOn)}` : ''}`}</td>
+          <td className="muted small">{names && `${names.get(d.clientId)?.name ?? ''}. `}{d.receivedOn ? `In on ${formatDate(d.receivedOn)}` : `Asked ${formatDate(d.requestedOn)}${d.dueOn ? `, needed by ${formatDate(d.dueOn)}` : ''}`}</td>
           <td className="act">{d.receivedOn ? <Button look="quiet" onClick={() => setGone(d)}>Delete</Button> : <ReceiveDoc doc={d} />}</td>
         </tr>)}
       </tbody></table>
