@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useLocation, useSearchParams } from 'wouter'
+import { count } from '../components/charts'
 import { ClientSelect, MONTH_NAMES, newId, periodOptions, QuickBooks, ReturnForm, TxForm, useClientMap, useClients } from '../components/forms'
 import { ImportBank } from '../components/ImportBank'
 import { Steps } from '../components/Steps'
@@ -12,6 +13,7 @@ import { save, useApp } from '../data/store'
 import { download, toCsv } from '../lib/csv'
 import { addMonths, formatDate, monthEnd, monthOf, quarterLabel, quarterOf } from '../lib/dates'
 import { formatMoney, moneyInput, parseMoney } from '../lib/money'
+import { matches } from '../lib/search'
 import type { Step } from '../tax/types'
 
 type Tab = 'transactions' | 'reconcile' | 'vat'
@@ -56,11 +58,10 @@ function Transactions({ client, setClient }: PanelProps) {
   const [editing, setEditing] = useState<Tx | null>(null)
   const months = useMemo(() => [...new Set(data.txs.map((t) => monthOf(t.date)))].sort().reverse(), [data.txs])
   const list = useMemo(() => {
-    const q = text.trim().toLowerCase()
     const asMoney = parseMoney(text)
     return data.txs.filter((t) => (!client || t.clientId === client) && (!month || monthOf(t.date) === month)
       && (!show || (show === 'none' ? !t.category : show === 'in' ? t.type === 'income' : show === 'out' ? t.type === 'expense' : t.category === show))
-      && (!q || t.description.toLowerCase().includes(q) || (names.get(t.clientId)?.name.toLowerCase().includes(q) ?? false) || (asMoney !== null && Math.abs(asMoney) === Math.abs(t.amount))))
+      && (matches(text, t.description, names.get(t.clientId)?.name) || (asMoney !== null && Math.abs(asMoney) === Math.abs(t.amount))))
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
   }, [data.txs, names, client, month, show, text])
   const moneyIn = list.reduce((s, t) => s + (t.type === 'income' ? t.amount : 0), 0)
@@ -72,14 +73,14 @@ function Transactions({ client, setClient }: PanelProps) {
   return (
     <section className="card stack">
       <div className="filters">
-        <TextField label="Search" value={text} onChange={(v) => { setText(v); setMore(50) }} placeholder="Description or amount" />
+        <TextField label="Search" value={text} onChange={(v) => { setText(v); setMore(50) }} placeholder="Name or amount" />
         <ClientSelect value={client} onChange={setClient} blank="All clients" />
         <SelectField label="Month" value={month} onChange={setMonth} blank="All months" options={months.map((m) => [m, `${MONTH_NAMES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`] as const)} />
         <SelectField label="Show" value={show} onChange={setShow} blank="Everything" options={[['none', 'Not sorted yet'], ['in', 'Money in'], ['out', 'Money out'], ...CATEGORIES.map((c) => [c.name, c.name] as const)]} />
         <Button icon="download" onClick={exportAll} disabled={!list.length}>Export</Button>
       </div>
       {list.length ? <>
-        <p className="muted small num">{list.length} transactions. In {formatMoney(moneyIn)}, out {formatMoney(moneyOut)}, difference {formatMoney(moneyIn - moneyOut)}.</p>
+        <p className="muted small num">{count(list.length)} {list.length === 1 ? 'transaction' : 'transactions'}. In {formatMoney(moneyIn)}, out {formatMoney(moneyOut)}, difference {formatMoney(moneyIn - moneyOut)}.</p>
         <table className="table">
           <thead><tr><th>Description</th>{!client && <th>Client</th>}<th>Date</th><th>Category</th><th className="n">VAT</th><th className="n">Amount</th></tr></thead>
           <tbody>{list.slice(0, more).map((t) => (
@@ -93,7 +94,7 @@ function Transactions({ client, setClient }: PanelProps) {
             </tr>
           ))}</tbody>
         </table>
-        {list.length > more && <Button full onClick={() => setMore(more + 100)}>Show more ({list.length - more})</Button>}
+        {list.length > more && <Button full onClick={() => setMore(more + 100)}>Show more ({count(list.length - more)})</Button>}
       </> : <Empty title={data.txs.length ? 'Nothing matches' : 'No transactions yet'} text={data.txs.length ? 'Try other filters.' : 'Import a bank CSV or add one by hand.'} />}
       {editing && <TxForm tx={editing} onClose={() => setEditing(null)} />}
     </section>

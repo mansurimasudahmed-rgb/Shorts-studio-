@@ -102,7 +102,7 @@ export function DocTable({ docs, limit = 10 }: { docs: Doc[]; limit?: number }) 
   if (!docs.length) return <p className="muted">No documents yet.</p>
   return (
     <>
-      <table className="table"><thead><tr><th>Document</th><th>Status</th><th /></tr></thead><tbody>
+      <table className="table docs"><thead><tr><th>Document</th><th>Status</th><th /></tr></thead><tbody>
         {docs.slice(0, more).map((d) => <tr key={d.id}>
           <td>{d.filePath ? <button type="button" className="link" onClick={() => openFile(d.filePath!)}>{d.title}</button> : d.title}</td>
           <td className="muted small">{d.receivedOn ? `In on ${formatDate(d.receivedOn)}` : `Asked ${formatDate(d.requestedOn)}${d.dueOn ? `, needed by ${formatDate(d.dueOn)}` : ''}`}</td>
@@ -121,5 +121,5 @@ export function ReceiveDoc({ doc }: { doc: Doc }) {
     const moved = await receiveDocs([doc], await fileFor(file))
     toast(moved ? `Marked as in. ${moved === 1 ? 'A return' : `${moved} returns`} can now move on.` : 'Marked as in')
   })
-  return <span className="row" style={{ justifyContent: 'flex-end' }}><FilePick busy={busy} onFile={take}>Attach</FilePick><Button busy={busy} onClick={() => take(null)}>Mark as in</Button></span>
+  return <span className="row doc-act"><FilePick busy={busy} onFile={take}>Attach</FilePick><Button busy={busy} onClick={() => take(null)}>Mark as in</Button></span>
 }

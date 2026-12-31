@@ -28,11 +28,11 @@ export function Reminders() {
       <div className="stack">
         {list.length ? list.map((c) => (
           <section className="card" key={c.client.id}>
-            <div className="row wrap between">
+            <div className="row between stackable">
               <div className="row grow"><Avatar name={c.client.name} /><div><h2 style={{ fontSize: 17 }}><Link className="link" href={`/clients/${c.client.id}`}>{c.client.name}</Link></h2><span className={LOOK[c.state]}>{state(c)}</span></div></div>
               <Button look="primary" onClick={() => setQueue([c.client.id])}>Write reminder</Button>
             </div>
-            <table className="table" style={{ marginTop: 10 }}><thead className="sr"><tr><th>Document</th><th>Needed by</th><th /></tr></thead><tbody>
+            <table className="table docs" style={{ marginTop: 10 }}><thead className="sr"><tr><th>Document</th><th>Needed by</th><th /></tr></thead><tbody>
               {openDocs(data, c.client.id).map((d) => <tr key={d.id}><td>{d.title}</td><td className="muted small">{d.dueOn ? `Needed by ${formatDate(d.dueOn)}` : `Asked ${formatDate(d.requestedOn)}`}</td><td className="act"><ReceiveDoc doc={d} /></td></tr>)}
             </tbody></table>
             {last.has(c.client.id) && <p className="muted small">Last reminder: {formatDate(last.get(c.client.id))}</p>}

@@ -6,6 +6,7 @@ import { chaseList } from '../domain/dashboard'
 import { kindLabels } from '../domain/types'
 import { useApp } from '../data/store'
 import { download, toCsv } from '../lib/csv'
+import { matches } from '../lib/search'
 import { chaseText } from './Dashboard'
 
 export function Clients() {
@@ -22,8 +23,7 @@ export function Clients() {
     for (const r of data.returns) if (r.status !== 'filed') m.set(r.clientId, (m.get(r.clientId) ?? 0) + 1)
     return m
   }, [data.returns])
-  const q = text.trim().toLowerCase()
-  const list = everyone.filter((c) => (archived || !c.archived) && (!kind || c.kind === kind) && (!q || [c.name, c.contact, c.email, c.phone, c.taxNumber, c.vatNumber].some((v) => v.toLowerCase().includes(q))))
+  const list = everyone.filter((c) => (archived || !c.archived) && (!kind || c.kind === kind) && matches(text, c.name, c.contact, c.email, c.phone, c.taxNumber, c.vatNumber))
   const exportAll = () => download(`clients-${today}.csv`, toCsv([
     ['Name', 'Type', 'Contact', 'Email', 'Phone', 'Income tax number', 'VAT registered', 'VAT number', 'Year ends in month', 'Archived', 'Notes'],
     ...list.map((c) => [c.name, kindLabels[c.kind], c.contact, c.email, c.phone, c.taxNumber, c.vatRegistered ? 'Yes' : 'No', c.vatNumber, c.yearEnd, c.archived ? 'Yes' : 'No', c.notes]),

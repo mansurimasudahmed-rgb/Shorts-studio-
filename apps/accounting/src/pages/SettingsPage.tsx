@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Confirm, Dialog, PageHead, SelectField, TextField, useAction } from '../components/ui'
-import { useClientMap } from '../components/forms'
+import { count } from '../components/charts'
 import { Plain } from '../data/errors'
 import { isExample, setExamples, signOut, toast, updateProfile, useApp } from '../data/store'
 import { callFunction, supabase } from '../data/supabase'
@@ -88,7 +88,6 @@ function DataCard() {
   const { data, today, guest } = useApp()
   const example = useApp(isExample)
   const [busy, run] = useAction()
-  const names = useClientMap()
   return (
     <section className="card stack">
       <h2>Your records</h2>
@@ -96,7 +95,7 @@ function DataCard() {
         <Button icon="download" onClick={() => download(`books-backup-${today}.json`, new Blob([JSON.stringify({ savedOn: today, amountsAreIn: 'cents', ...data }, null, 1)], { type: 'application/json' }))}>Download a backup</Button>
         {!guest && <Button busy={busy} onClick={() => run(() => setExamples(!example), example ? 'Your own books are open' : 'Example clients are open')}>{example ? 'Open my own books' : 'Look at the example clients'}</Button>}
       </div>
-      <p className="muted small">{names.size} clients, {data.txs.length} transactions, {data.docs.length} documents and {data.returns.length} returns. The backup holds the records, not the photos.</p>
+      <p className="muted small">{count(data.clients.length)} clients, {count(data.txs.length)} transactions, {count(data.docs.length)} documents and {count(data.returns.length)} returns. The backup holds the records, not the photos.</p>
     </section>
   )
 }

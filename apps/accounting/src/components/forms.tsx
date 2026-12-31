@@ -320,6 +320,7 @@ export function ReturnForm({ ret, preset, onClose }: { ret?: TaxReturn; preset?:
     if (await run(() => save('returns', [row]), 'Return saved')) onClose()
   }
   const options = periodOptions(r.type, today)
+  const filed = data.returns.some((x) => x.id === r.id && x.status === 'filed')
   return (
     <>
       <Dialog title={ret ? 'Edit return' : 'Add return'} onClose={onClose} onSubmit={submit} footer={<>
@@ -334,6 +335,7 @@ export function ReturnForm({ ret, preset, onClose }: { ret?: TaxReturn; preset?:
           <SelectField className="span-2" label="Step" value={r.status} onChange={(v) => setR(withStatus(r, v as ReturnStatus, today))} options={STATUS_ORDER.map((s) => [s, statusLabels[s]] as const)} />
           <MoneyField label="Amount" value={amount} onChange={setAmount} error={tried ? errors.amount : null} hint="Leave empty until you know it." />
           <SelectField label="This is" value={way} onChange={setWay} options={[['pay', 'To pay SARS'], ['refund', 'A refund from SARS']]} />
+          {filed && <p className="note warn span-2">This return is already filed. Saving changes your record of it, not what SARS has.</p>}
         </div>
       </Dialog>
       {asking && ret && <Confirm title="Delete this return?" text="This cannot be undone." action="Delete" onClose={() => setAsking(false)} onYes={async () => { await remove('returns', [ret.id]); toast('Deleted'); onClose() }} />}

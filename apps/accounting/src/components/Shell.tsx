@@ -4,6 +4,7 @@ import { BRAND } from '../brand'
 import { attention, notices } from '../domain/dashboard'
 import { isExample, setExamples, signOut, useApp } from '../data/store'
 import { Button, Icon, initials, Logo, useAction, type IconName } from './ui'
+import { matches } from '../lib/search'
 import { useClients } from './forms'
 
 const MAIN: [string, string, IconName][] = [['/', 'Dashboard', 'home'], ['/clients', 'Clients', 'users'], ['/bookkeeping', 'Bookkeeping', 'coins'], ['/returns', 'Tax returns', 'file']]
@@ -90,12 +91,12 @@ export function ClientSearch() {
   const [, go] = useLocation()
   const ref = useAway(!!text, () => setText(''))
   const q = text.trim().toLowerCase()
-  const hits = q ? clients.filter((c) => [c.name, c.contact, c.email, c.taxNumber, c.vatNumber].some((v) => v.toLowerCase().includes(q))).slice(0, 8) : []
+  const hits = q ? clients.filter((c) => matches(q, c.name, c.contact, c.email, c.taxNumber, c.vatNumber)).slice(0, 8) : []
   const pick = (id: string) => { setText(''); go(`/clients/${id}`) }
   return (
     <div className="search" ref={ref}>
       <Icon of="search" size={16} />
-      <input type="search" role="combobox" aria-expanded={!!q} aria-controls="client-hits" aria-autocomplete="list" aria-activedescendant={hits[at] ? `hit-${at}` : undefined} aria-label="Search clients" placeholder="Search clients..." autoComplete="off" value={text}
+      <input type="search" role="combobox" aria-expanded={!!q} aria-controls="client-hits" aria-autocomplete="list" aria-activedescendant={hits[at] ? `hit-${at}` : undefined} aria-label="Search clients" placeholder="Search clients" autoComplete="off" value={text}
         onChange={(e) => { setText(e.target.value); setAt(0) }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setAt((i) => Math.min(i + 1, hits.length - 1)) }

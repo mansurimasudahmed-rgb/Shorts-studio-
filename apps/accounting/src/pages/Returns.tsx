@@ -12,6 +12,7 @@ import { save, useApp } from '../data/store'
 import { download, toCsv } from '../lib/csv'
 import { daysBetween, formatDate } from '../lib/dates'
 import { formatMoney, moneyInput } from '../lib/money'
+import { matches } from '../lib/search'
 
 const NEXT: Partial<Record<ReturnStatus, [ReturnStatus, string]>> = { missing_docs: ['in_progress', 'Documents are in'], in_progress: ['ready', 'Mark ready'], ready: ['filed', 'Mark filed'] }
 const LOOK: Record<ReturnStatus, string> = { missing_docs: 'pill warn', in_progress: 'pill info', ready: 'pill good', filed: 'pill' }
@@ -43,8 +44,7 @@ function List() {
   const [working, setWorking] = useState<TaxReturn | null>(null)
   const urgent = useMemo(() => new Set(attention(data, today).map((r) => r.id)), [data, today])
   const counts = useMemo(() => { const c: Record<string, number> = {}; for (const r of data.returns) c[r.status] = (c[r.status] ?? 0) + 1; return c }, [data.returns])
-  const q = text.trim().toLowerCase()
-  const list = data.returns.filter((r) => (status === 'open' ? r.status !== 'filed' : status === 'urgent' ? urgent.has(r.id) : !status || r.status === status) && (!q || `${names.get(r.clientId)?.name} ${r.type} ${returnLabels[r.type]}`.toLowerCase().includes(q)))
+  const list = data.returns.filter((r) => (status === 'open' ? r.status !== 'filed' : status === 'urgent' ? urgent.has(r.id) : !status || r.status === status) && matches(text, names.get(r.clientId)?.name, r.type, returnLabels[r.type], periodLabel(r.period)))
     .sort((a, b) => (status === 'filed' ? b.dueOn.localeCompare(a.dueOn) : a.dueOn.localeCompare(b.dueOn)) || a.id.localeCompare(b.id))
   const due = (r: TaxReturn) => {
     if (r.status === 'filed') return r.filedOn ? `Filed ${formatDate(r.filedOn)}` : 'Filed'
